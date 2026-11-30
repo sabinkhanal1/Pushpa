@@ -1,422 +1,733 @@
-import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+import { getApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+import { getAuth, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import {
-  getAuth, GoogleAuthProvider, signInWithPopup, onAuthStateChanged, signOut
-} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
-import {
-  getFirestore, collection, addDoc, updateDoc, query, orderBy, limitToLast,
-  onSnapshot, serverTimestamp
+  getFirestore, collection, doc, addDoc, setDoc, getDocs, updateDoc,
+  onSnapshot, query, where, serverTimestamp
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
-const firebaseConfig = {
-  apiKey: "AIzaSyBmmjZPadQnPPrzsZEHcFQH1oAGzQ8TmDs",
-  authDomain: "love-express-9dc2d.firebaseapp.com",
-  projectId: "love-express-9dc2d",
-  storageBucket: "love-express-9dc2d.firebasestorage.app",
-  messagingSenderId: "301708979960",
-  appId: "1:301708979960:web:c22891f700cda18dd4950d"
-};
-
-const app = initializeApp(firebaseConfig);
+// Wait until chat.js has started Firebase, then reuse the same app and login
+function waitForApp() {
+  return new Promise((resolve) => {
+    const tryGet = () => { try { return getApp(); } catch (e) { return null; } };
+    const first = tryGet();
+    if (first) return resolve(first);
+    const t = setInterval(() => {
+      const a = tryGet();
+      if (a) { clearInterval(t); resolve(a); }
+    }, 100);
+  });
+}
+const app = await waitForApp();
 const auth = getAuth(app);
 const db = getFirestore(app);
 
-// ---------- Page elements ----------
-const loginBox = document.getElementById("login-box");
-const chatBox = document.getElementById("chat-box");
-const messagesDiv = document.getElementById("messages");
-const loginError = document.getElementById("login-error");
-const statusEl = document.getElementById("status");
-const form = document.getElementById("chat-form");
-const input = document.getElementById("msg-input");
-const sendBtn = document.getElementById("send-btn");
-const micBtn = document.getElementById("mic-btn");
-const photoBtn = document.getElementById("photo-btn");
-const photoInput = document.getElementById("photo-input");
-const recBar = document.getElementById("rec-bar");
-const recTime = document.getElementById("rec-time");
-const lightbox = document.getElementById("lightbox");
+const ICE_SERVERS = [
+  { urls: ["stun:stun.l.google.com:19302", "stun:stun1.l.google.com:19302"] }
+];
 
-let unsubscribe = null;
-let lastDocs = [];
-let currentUser = null;
-const rendered = new Map();   // message id -> { time, tick }
-let lastDayShown = "";
-let firstRender = true;
+const RING_MS = 120000;          // a call rings for up to 2 minutes
+const INVITE_MS = 180000;        // a Ludo invitation stays open for 3 minutes
+const originalTitle = document.title;
 
-function setStatus(text, clearAfterMs) {
-  statusEl.textContent = text;
-  if (clearAfterMs) setTimeout(() => { if (statusEl.textContent === text) statusEl.textContent = ""; }, clearAfterMs);
+// ---------- Styles ----------
+const style = document.createElement("style");
+style.textContent = `
+  .hdr-actions { display: flex; align-items: center; gap: 6px; }
+  .hdr-call-btn {
+    width: 36px; height: 36px; border-radius: 50%; border: none; cursor: pointer;
+    font-size: 16px; color: #fff; background: rgba(255,255,255,0.18);
+  }
+  .hdr-call-btn:disabled { opacity: 0.4; cursor: not-allowed; }
+
+  #call-overlay {
+    position: fixed; inset: 0; z-index: 3000; background: #12060d; color: #fff;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+  }
+  #call-overlay[hidden], #incoming[hidden], #invite[hidden], #call-toast[hidden] { display: none; }
+  #remote-video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; background: #12060d; }
+  #call-overlay.audio-mode #remote-video {
+    opacity: 0; width: 2px; height: 2px; right: 0; bottom: 0; left: auto; top: auto; inset: auto;
+  }
+  #local-video {
+    position: absolute; right: 14px; bottom: 120px; width: 110px; height: 150px;
+    object-fit: cover; border-radius: 14px; border: 2px solid rgba(255,255,255,0.6);
+    background: #000; transform: scaleX(-1); z-index: 2;
+  }
+  #call-overlay.audio-mode #local-video { display: none; }
+  #call-center { position: relative; z-index: 1; text-align: center; padding: 20px; display: none; }
+  #call-overlay.audio-mode #call-center { display: block; }
+  #call-heart { font-size: 84px; animation: callbeat 1.3s infinite; }
+  @keyframes callbeat { 0%,100% { transform: scale(1); } 50% { transform: scale(1.18); } }
+  #call-title { font-size: 22px; font-weight: 600; margin-top: 10px; }
+  #call-status {
+    position: absolute; top: 22px; left: 0; right: 0; text-align: center; z-index: 3;
+    font-size: 17px; font-weight: 600; text-shadow: 0 1px 6px rgba(0,0,0,0.7);
+  }
+  #call-controls {
+    position: absolute; bottom: 30px; left: 0; right: 0; z-index: 3;
+    display: flex; justify-content: center; gap: 22px;
+  }
+  .ctl {
+    width: 62px; height: 62px; border-radius: 50%; border: none; cursor: pointer;
+    font-size: 24px; color: #fff; background: rgba(255,255,255,0.22);
+    backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
+  }
+  .ctl.off { background: rgba(255,255,255,0.9); color: #333; }
+  .ctl.hang { background: #e53935; }
+
+  #incoming, #invite {
+    position: fixed; inset: 0; z-index: 3500; background: rgba(0,0,0,0.75);
+    display: flex; align-items: center; justify-content: center;
+  }
+  #invite { z-index: 3400; }
+  .in-card {
+    width: 88%; max-width: 340px; text-align: center; padding: 28px 22px;
+    border-radius: 24px; color: #fff;
+    background: linear-gradient(135deg, #4a0e2e, #a61e4d);
+    box-shadow: 0 20px 60px rgba(0,0,0,0.5);
+  }
+  .in-card .big { font-size: 60px; animation: callbeat 1.3s infinite; }
+  .in-card .txt { font-size: 20px; font-weight: 600; margin: 10px 0 24px; }
+  .in-card .row { display: flex; justify-content: center; gap: 36px; }
+  .in-card button {
+    width: 66px; height: 66px; border-radius: 50%; border: none; cursor: pointer;
+    font-size: 26px; color: #fff;
+  }
+  .in-card .accept { background: #2e7d32; }
+  .in-card .decline { background: #e53935; }
+
+  #call-toast {
+    position: fixed; left: 50%; bottom: 90px; transform: translateX(-50%); z-index: 4000;
+    background: rgba(0,0,0,0.85); color: #fff; padding: 10px 18px; border-radius: 20px;
+    font-size: 14px; max-width: 90%; text-align: center;
+  }
+`;
+document.head.appendChild(style);
+
+// ---------- Call screen, incoming call card, Ludo invitation card ----------
+const root = document.createElement("div");
+root.innerHTML = `
+  <div id="call-overlay" hidden>
+    <video id="remote-video" autoplay playsinline></video>
+    <video id="local-video" autoplay playsinline muted></video>
+    <div id="call-status"></div>
+    <div id="call-center"><div id="call-heart">💖</div><div id="call-title">Voice call</div></div>
+    <div id="call-controls">
+      <button id="btn-mute" class="ctl" aria-label="Mute microphone">🎤</button>
+      <button id="btn-cam" class="ctl" aria-label="Turn camera on or off">📷</button>
+      <button id="btn-hang" class="ctl hang" aria-label="End call">📞</button>
+    </div>
+  </div>
+
+  <div id="incoming" hidden>
+    <div class="in-card">
+      <div class="big">💖</div>
+      <div class="txt" id="incoming-text">Incoming call</div>
+      <div class="row">
+        <button id="btn-decline" class="decline" aria-label="Decline">✖</button>
+        <button id="btn-accept" class="accept" aria-label="Accept">📞</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="invite" hidden>
+    <div class="in-card">
+      <div class="big">🎲</div>
+      <div class="txt" id="invite-text">Ludo invitation</div>
+      <div class="row">
+        <button id="invite-no" class="decline" aria-label="Decline invitation">✖</button>
+        <button id="invite-yes" class="accept" aria-label="Accept invitation">✔</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="call-toast" hidden></div>
+`;
+document.body.appendChild(root);
+
+const overlay = document.getElementById("call-overlay");
+const remoteVideo = document.getElementById("remote-video");
+const localVideo = document.getElementById("local-video");
+const callStatus = document.getElementById("call-status");
+const callTitle = document.getElementById("call-title");
+const btnMute = document.getElementById("btn-mute");
+const btnCam = document.getElementById("btn-cam");
+const incomingBox = document.getElementById("incoming");
+const incomingText = document.getElementById("incoming-text");
+const inviteBox = document.getElementById("invite");
+const inviteText = document.getElementById("invite-text");
+const toast = document.getElementById("call-toast");
+
+// ---------- Buttons in the chat header ----------
+const header = document.querySelector("#chat-box header");
+const logoutBtn = document.getElementById("logout-btn");
+let audioCallBtn = null;
+let videoCallBtn = null;
+
+if (header && logoutBtn) {
+  const actions = document.createElement("div");
+  actions.className = "hdr-actions";
+
+  const ludoBtn = document.createElement("button");
+  ludoBtn.className = "hdr-call-btn";
+  ludoBtn.textContent = "🎲";
+  ludoBtn.title = "Invite to play Ludo";
+
+  audioCallBtn = document.createElement("button");
+  audioCallBtn.className = "hdr-call-btn";
+  audioCallBtn.textContent = "📞";
+  audioCallBtn.title = "Voice call";
+
+  videoCallBtn = document.createElement("button");
+  videoCallBtn.className = "hdr-call-btn";
+  videoCallBtn.textContent = "🎥";
+  videoCallBtn.title = "Video call";
+
+  header.insertBefore(actions, logoutBtn);
+  actions.append(ludoBtn, audioCallBtn, videoCallBtn, logoutBtn);
+
+  ludoBtn.addEventListener("click", inviteToLudo);
+  audioCallBtn.addEventListener("click", () => startCall("audio"));
+  videoCallBtn.addEventListener("click", () => startCall("video"));
 }
 
-// ---------- Login / Logout ----------
-document.getElementById("google-btn").addEventListener("click", async () => {
-  loginError.textContent = "";
+function setCallButtonsDisabled(disabled) {
+  if (audioCallBtn) audioCallBtn.disabled = disabled;
+  if (videoCallBtn) videoCallBtn.disabled = disabled;
+}
+
+function showToast(text, ms = 4000) {
+  toast.textContent = text;
+  toast.hidden = false;
+  setTimeout(() => { if (toast.textContent === text) toast.hidden = true; }, ms);
+}
+
+function shortName(n) {
+  return (n || "Someone").split(" ")[0];
+}
+
+// ---------- Call history message in the chat ----------
+async function logCall(info, outcome, duration) {
+  if (!info || !auth.currentUser) return;
   try {
-    await signInWithPopup(auth, new GoogleAuthProvider());
-  } catch (e) {
-    loginError.textContent = "Login failed. Please try again.";
-  }
-});
-
-document.getElementById("logout-btn").addEventListener("click", () => signOut(auth));
-
-function resetChatView() {
-  messagesDiv.innerHTML = "";
-  rendered.clear();
-  lastDayShown = "";
-  firstRender = true;
-  lastDocs = [];
-}
-
-onAuthStateChanged(auth, (user) => {
-  currentUser = user;
-  if (!user) {
-    if (unsubscribe) unsubscribe();
-    cancelRecording();
-    resetChatView();
-    loginBox.hidden = false;
-    chatBox.hidden = true;
-    return;
-  }
-  loginBox.hidden = true;
-  chatBox.hidden = false;
-  listenForMessages(user);
-});
-
-// ---------- Real-time messages ----------
-function listenForMessages(user) {
-  if (unsubscribe) unsubscribe();
-  resetChatView();
-  const q = query(collection(db, "messages"), orderBy("createdAt"), limitToLast(60));
-
-  unsubscribe = onSnapshot(
-    q,
-    (snapshot) => {
-      lastDocs = snapshot.docs;
-      render(user);
-      markSeen(user);
-    },
-    (error) => {
-      if (error.code === "permission-denied") {
-        signOut(auth);
-        loginError.textContent = "This chat is private. This account isn't allowed in yet.";
-      }
-    }
-  );
-}
-
-function formatDay(date) {
-  return date.toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" });
-}
-function formatTime(date) {
-  return date.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
-}
-
-function buildBubble(m, isMine) {
-  const type = m.type || "text";   // old messages have no type, so they are text
-  const bubble = document.createElement("div");
-  bubble.className = "msg " + (isMine ? "mine" : "theirs");
-
-  if (type === "image" && typeof m.image === "string" && m.image.startsWith("data:image/")) {
-    bubble.classList.add("media");
-    const img = document.createElement("img");
-    img.className = "photo";
-    img.src = m.image;
-    img.alt = "Photo";
-    img.addEventListener("click", () => {
-      lightbox.querySelector("img").src = m.image;
-      lightbox.hidden = false;
+    // Both people try to save the same message ID. Only the first one succeeds.
+    await setDoc(doc(db, "messages", "call_" + info.id), {
+      type: "call",
+      mode: info.mode,
+      callerUid: info.callerUid,
+      outcome,
+      duration: Math.max(0, Math.round(duration || 0)),
+      uid: auth.currentUser.uid,
+      createdAt: serverTimestamp(),
+      seen: false
     });
-    bubble.appendChild(img);
-  } else if (type === "audio" && typeof m.audio === "string" && m.audio.startsWith("data:audio/")) {
-    bubble.classList.add("audio");
-    const audio = document.createElement("audio");
-    audio.controls = true;
-    audio.preload = "metadata";
-    audio.src = m.audio;
-    bubble.appendChild(audio);
-  } else {
-    const text = document.createElement("div");
-    text.textContent = m.text || "";
-    bubble.appendChild(text);
-  }
-
-  const meta = document.createElement("div");
-  meta.className = "meta";
-  const time = document.createElement("span");
-  meta.appendChild(time);
-
-  let tick = null;
-  if (isMine) {
-    tick = document.createElement("span");
-    tick.className = "tick";
-    meta.appendChild(tick);
-  }
-  bubble.appendChild(meta);
-  return { bubble, time, tick };
+  } catch (e) { /* the other person already saved it */ }
 }
 
-// Only NEW messages are added to the page, so a voice message
-// that is playing is never interrupted by a refresh.
-function render(user) {
-  const nearBottom =
-    messagesDiv.scrollHeight - messagesDiv.scrollTop - messagesDiv.clientHeight < 150;
-  let added = false;
-
-  lastDocs.forEach((d) => {
-    const m = d.data();
-    const date = m.createdAt ? m.createdAt.toDate() : new Date();
-    let rec = rendered.get(d.id);
-
-    if (!rec) {
-      const dayText = formatDay(date);
-      if (dayText !== lastDayShown) {
-        const divider = document.createElement("div");
-        divider.className = "day";
-        divider.textContent = dayText;
-        messagesDiv.appendChild(divider);
-        lastDayShown = dayText;
-      }
-      rec = buildBubble(m, m.uid === user.uid);
-      rendered.set(d.id, rec);
-      messagesDiv.appendChild(rec.bubble);
-      added = true;
-    }
-
-    rec.time.textContent = formatTime(date);
-    if (rec.tick) {
-      rec.tick.className = "tick" + (m.seen ? " seen" : "");
-      rec.tick.textContent = m.seen ? "✓✓" : "✓";
-      rec.tick.title = m.seen ? "Seen" : "Sent";
-    }
-  });
-
-  if (added && (firstRender || nearBottom)) {
-    messagesDiv.scrollTop = messagesDiv.scrollHeight;
-  }
-  if (lastDocs.length) firstRender = false;
-}
-
-// ---------- Seen ----------
-function markSeen(user) {
-  if (document.visibilityState !== "visible") return;
-  lastDocs.forEach((d) => {
-    const m = d.data();
-    if (m.uid !== user.uid && m.seen !== true) {
-      updateDoc(d.ref, { seen: true, seenAt: serverTimestamp() }).catch(() => {});
-    }
-  });
-}
-document.addEventListener("visibilitychange", () => {
-  if (currentUser) markSeen(currentUser);
-});
-
-// ---------- Sending ----------
-async function sendMessage(fields) {
-  await addDoc(collection(db, "messages"), {
-    ...fields,
-    uid: auth.currentUser.uid,
-    createdAt: serverTimestamp(),
-    seen: false
-  });
-}
-
-// Text
-form.addEventListener("submit", async (e) => {
-  e.preventDefault();
-  const text = input.value.trim();
-  if (!text) return;
-  input.value = "";
-  updateButtons();
-  try {
-    await sendMessage({ type: "text", text });
-  } catch (err) {
-    setStatus("Message could not be sent.", 4000);
-  }
-});
-
-// Show 🎤 when the box is empty, ➤ when there is text
-function updateButtons() {
-  const hasText = input.value.trim().length > 0;
-  sendBtn.hidden = !hasText;
-  micBtn.hidden = hasText;
-}
-input.addEventListener("input", updateButtons);
-updateButtons();
-
-// ---------- Photos ----------
-photoBtn.addEventListener("click", () => photoInput.click());
-
-photoInput.addEventListener("change", async () => {
-  const file = photoInput.files[0];
-  photoInput.value = "";
-  if (!file) return;
-  if (!file.type.startsWith("image/")) {
-    setStatus("Please choose a photo.", 4000);
-    return;
-  }
-  setStatus("Sending photo...");
-  try {
-    const dataUrl = await compressImage(file);
-    await sendMessage({ type: "image", image: dataUrl });
-    setStatus("");
-  } catch (err) {
-    console.error(err);
-    setStatus("Photo could not be sent. Try a different one.", 5000);
-  }
-});
-
-function compressImage(file, maxSide = 900) {
-  return new Promise((resolve, reject) => {
-    const url = URL.createObjectURL(file);
-    const img = new Image();
-    img.onload = () => {
-      const scale = Math.min(1, maxSide / Math.max(img.width, img.height));
-      const w = Math.round(img.width * scale);
-      const h = Math.round(img.height * scale);
-      const canvas = document.createElement("canvas");
-      canvas.width = w;
-      canvas.height = h;
-      canvas.getContext("2d").drawImage(img, 0, 0, w, h);
-      URL.revokeObjectURL(url);
-
-      let quality = 0.72;
-      let data = canvas.toDataURL("image/jpeg", quality);
-      while (data.length > 800000 && quality > 0.3) {
-        quality -= 0.1;
-        data = canvas.toDataURL("image/jpeg", quality);
-      }
-      if (data.length > 800000) reject(new Error("Photo too big"));
-      else resolve(data);
-    };
-    img.onerror = () => {
-      URL.revokeObjectURL(url);
-      reject(new Error("Could not read photo"));
-    };
-    img.src = url;
-  });
-}
-
-// Close the full screen photo
-lightbox.addEventListener("click", () => {
-  lightbox.hidden = true;
-  lightbox.querySelector("img").src = "";
-});
-
-// ---------- Voice messages ----------
-const MAX_SECONDS = 60;
-let recorder = null;
-let recStream = null;
-let chunks = [];
-let recStartedAt = 0;
-let recInterval = null;
-let recCancelled = false;
+// ---------- Call state ----------
+let pc = null;
+let localStream = null;
+let callRef = null;
+let currentCall = null;    // { id, mode, callerUid }
+let inCall = false;
+let answered = false;
+let unsubs = [];
+let pendingRemote = [];
+let localQueue = [];
+let ringTimeout = null;
+let timerInterval = null;
+let connectedAt = 0;
 
 function formatSecs(s) {
   const m = Math.floor(s / 60);
   return m + ":" + String(s % 60).padStart(2, "0");
 }
+function setCallStatus(text) { callStatus.textContent = text; }
 
-function showRecordingUI(on) {
-  form.hidden = on;
-  recBar.hidden = !on;
+async function getMedia(mode) {
+  localStream = await navigator.mediaDevices.getUserMedia({
+    audio: { echoCancellation: true, noiseSuppression: true },
+    video: mode === "video" ? { facingMode: "user", width: { ideal: 1280 }, height: { ideal: 720 } } : false
+  });
+  localVideo.srcObject = localStream;
 }
 
-micBtn.addEventListener("click", startRecording);
-document.getElementById("rec-cancel").addEventListener("click", cancelRecording);
-document.getElementById("rec-send").addEventListener("click", () => {
-  if (recorder && recorder.state !== "inactive") recorder.stop();
-});
-
-async function startRecording() {
-  if (!navigator.mediaDevices || !window.MediaRecorder) {
-    setStatus("Voice recording is not supported on this browser.", 5000);
-    return;
+function mediaErrorText(err) {
+  if (err && err.name === "NotAllowedError") {
+    return "Please allow the camera and microphone for this site, then try again.";
   }
+  if (err && err.name === "NotFoundError") {
+    return "No microphone or camera was found on this device.";
+  }
+  return "Could not start the camera or microphone.";
+}
+
+function showOverlay(mode, status) {
+  overlay.classList.toggle("audio-mode", mode !== "video");
+  callTitle.textContent = mode === "video" ? "Video call" : "Voice call";
+  btnCam.style.display = mode === "video" ? "" : "none";
+  btnMute.textContent = "🎤";
+  btnMute.classList.remove("off");
+  btnCam.textContent = "📷";
+  btnCam.classList.remove("off");
+  setCallStatus(status);
+  overlay.hidden = false;
+  setCallButtonsDisabled(true);
+}
+
+function createPeer() {
+  pc = new RTCPeerConnection({ iceServers: ICE_SERVERS });
+  pendingRemote = [];
+  connectedAt = 0;
+
+  localStream.getTracks().forEach((t) => pc.addTrack(t, localStream));
+
+  pc.ontrack = (e) => {
+    remoteVideo.srcObject = e.streams[0];
+    remoteVideo.play().catch(() => {});
+  };
+
+  pc.onicecandidate = (e) => {
+    if (e.candidate) sendCandidate(e.candidate);
+  };
+
+  pc.onconnectionstatechange = () => {
+    if (!pc) return;
+    const s = pc.connectionState;
+    if (s === "connected") {
+      clearTimeout(ringTimeout);
+      if (!connectedAt) connectedAt = Date.now();
+      clearInterval(timerInterval);
+      timerInterval = setInterval(() => {
+        setCallStatus(formatSecs(Math.floor((Date.now() - connectedAt) / 1000)));
+      }, 500);
+      setCallStatus("0:00");
+    } else if (s === "disconnected") {
+      setCallStatus("Reconnecting...");
+    } else if (s === "failed") {
+      endCall(true, "Could not connect. Your network may be blocking direct calls.");
+    }
+  };
+}
+
+function sendCandidate(c) {
+  if (!callRef) { localQueue.push(c); return; }
+  addDoc(collection(callRef, "candidates"), {
+    from: auth.currentUser.uid,
+    candidate: c.toJSON()
+  }).catch(() => {});
+}
+
+async function addRemoteCandidate(c) {
+  if (!pc) return;
+  if (!pc.remoteDescription) { pendingRemote.push(c); return; }
+  try { await pc.addIceCandidate(new RTCIceCandidate(c)); } catch (e) { console.warn(e); }
+}
+
+async function flushPendingRemote() {
+  const list = pendingRemote.splice(0);
+  for (const c of list) await addRemoteCandidate(c);
+}
+
+function listenForCandidates() {
+  unsubs.push(onSnapshot(collection(callRef, "candidates"), (snap) => {
+    snap.docChanges().forEach((ch) => {
+      if (ch.type !== "added") return;
+      const d = ch.doc.data();
+      if (d.from !== auth.currentUser.uid) addRemoteCandidate(d.candidate);
+    });
+  }));
+}
+
+// ---------- Start a call (caller) ----------
+async function startCall(mode) {
+  if (inCall) return;
+  inCall = true;
+  answered = false;
+  localQueue = [];
+
   try {
-    recStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    await getMedia(mode);
   } catch (err) {
-    setStatus("Please allow the microphone to record voice messages.", 6000);
+    inCall = false;
+    showToast(mediaErrorText(err), 6000);
     return;
   }
-
-  const mime = ["audio/webm;codecs=opus", "audio/mp4", "audio/webm"]
-    .find((t) => MediaRecorder.isTypeSupported(t));
-  const options = { audioBitsPerSecond: 32000 };
-  if (mime) options.mimeType = mime;
 
   try {
-    recorder = new MediaRecorder(recStream, options);
-  } catch (err) {
-    recStream.getTracks().forEach((t) => t.stop());
-    setStatus("Voice recording is not supported on this browser.", 5000);
-    return;
-  }
+    createPeer();
+    showOverlay(mode, "Calling...");
 
-  chunks = [];
-  recCancelled = false;
-  recorder.ondataavailable = (e) => { if (e.data.size > 0) chunks.push(e.data); };
-  recorder.onstop = finishRecording;
-  recorder.start();
+    const offer = await pc.createOffer();
+    await pc.setLocalDescription(offer);
 
-  recStartedAt = Date.now();
-  recTime.textContent = "0:00";
-  showRecordingUI(true);
-  recInterval = setInterval(() => {
-    const secs = Math.floor((Date.now() - recStartedAt) / 1000);
-    recTime.textContent = formatSecs(secs);
-    if (secs >= MAX_SECONDS && recorder.state !== "inactive") recorder.stop();
-  }, 250);
-}
+    const ref = await addDoc(collection(db, "calls"), {
+      callerUid: auth.currentUser.uid,
+      mode,
+      status: "ringing",
+      offer: { type: offer.type, sdp: offer.sdp },
+      createdAt: serverTimestamp()
+    });
 
-function cancelRecording() {
-  recCancelled = true;
-  if (recorder && recorder.state !== "inactive") {
-    recorder.stop();
-  } else {
-    cleanupRecording();
-  }
-}
-
-function cleanupRecording() {
-  clearInterval(recInterval);
-  if (recStream) recStream.getTracks().forEach((t) => t.stop());
-  recStream = null;
-  recorder = null;
-  showRecordingUI(false);
-}
-
-async function finishRecording() {
-  const type = (recorder && recorder.mimeType) || "audio/webm";
-  const tooShort = Date.now() - recStartedAt < 700;
-  cleanupRecording();
-  if (recCancelled) return;
-  if (tooShort) {
-    setStatus("Too short. Hold on a little longer.", 3000);
-    return;
-  }
-
-  setStatus("Sending voice message...");
-  try {
-    const blob = new Blob(chunks, { type });
-    const dataUrl = await blobToDataURL(blob);
-    if (dataUrl.length > 850000) {
-      setStatus("That voice message is too long. Keep it under 1 minute.", 5000);
+    if (!inCall) {   // cancelled while connecting to the database
+      updateDoc(ref, { status: "ended" }).catch(() => {});
       return;
     }
-    await sendMessage({ type: "audio", audio: dataUrl });
-    setStatus("");
+
+    callRef = ref;
+    currentCall = { id: ref.id, mode, callerUid: auth.currentUser.uid };
+    localQueue.splice(0).forEach(sendCandidate);
+
+    unsubs.push(onSnapshot(callRef, async (snap) => {
+      const d = snap.data();
+      if (!d || !pc) return;
+      if (d.status === "ended" || d.status === "declined") {
+        const declined = d.status === "declined";
+        endCall(false, declined ? "Call declined" : "Call ended", declined ? "declined" : "missed");
+        return;
+      }
+      if (d.answer && !pc.currentRemoteDescription) {
+        answered = true;
+        setCallStatus("Connecting...");
+        await pc.setRemoteDescription(new RTCSessionDescription(d.answer));
+        flushPendingRemote();
+      }
+    }));
+    listenForCandidates();
+
+    // give up after 2 minutes of ringing
+    ringTimeout = setTimeout(() => {
+      if (inCall && !answered) endCall(true, "No answer", "missed");
+    }, RING_MS);
   } catch (err) {
     console.error(err);
-    setStatus("Voice message could not be sent.", 5000);
+    endCall(true, "Could not start the call.");
   }
 }
 
-function blobToDataURL(blob) {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(reader.result);
-    reader.onerror = () => reject(reader.error);
-    reader.readAsDataURL(blob);
-  });
+// ---------- Receive a call (callee) ----------
+let incomingId = null;
+let incomingData = null;
+let incomingTimeout = null;
+let ringCtx = null;
+let ringTimer = null;
+
+function beep() {
+  if (!ringCtx) return;
+  const o = ringCtx.createOscillator();
+  const g = ringCtx.createGain();
+  o.type = "sine";
+  o.frequency.value = 820;
+  g.gain.value = 0.12;
+  o.connect(g);
+  g.connect(ringCtx.destination);
+  o.start();
+  o.stop(ringCtx.currentTime + 0.35);
 }
+
+function startRing() {
+  try {
+    ringCtx = new (window.AudioContext || window.webkitAudioContext)();
+    ringCtx.resume();
+    beep();
+    ringTimer = setInterval(() => {
+      beep();
+      setTimeout(beep, 450);
+      if (navigator.vibrate) navigator.vibrate([400, 200, 400]);
+    }, 2000);
+  } catch (e) { /* sound is optional */ }
+  document.title = "📞 Incoming call...";
+}
+
+function stopRing() {
+  clearInterval(ringTimer);
+  if (ringCtx) { ringCtx.close().catch(() => {}); ringCtx = null; }
+  document.title = originalTitle;
+}
+
+function showIncoming(id, data) {
+  incomingId = id;
+  incomingData = data;
+  incomingText.textContent = data.mode === "video" ? "Incoming video call 💖" : "Incoming voice call 💖";
+  incomingBox.hidden = false;
+  startRing();
+  clearTimeout(incomingTimeout);
+  incomingTimeout = setTimeout(() => dismissIncoming(true), RING_MS);
+}
+
+function dismissIncoming(logMissed) {
+  clearTimeout(incomingTimeout);
+  const id = incomingId;
+  const data = incomingData;
+  incomingBox.hidden = true;
+  incomingId = null;
+  incomingData = null;
+  stopRing();
+  if (logMissed && id && data) {
+    logCall({ id, mode: data.mode, callerUid: data.callerUid }, "missed", 0);
+  }
+}
+
+document.getElementById("btn-decline").addEventListener("click", () => {
+  if (!incomingId) return;
+  const id = incomingId;
+  const data = incomingData;
+  dismissIncoming(false);
+  updateDoc(doc(db, "calls", id), { status: "declined" }).catch(() => {});
+  logCall({ id, mode: data.mode, callerUid: data.callerUid }, "declined", 0);
+});
+
+document.getElementById("btn-accept").addEventListener("click", async () => {
+  if (!incomingId || inCall) return;
+  const id = incomingId;
+  const data = incomingData;
+  dismissIncoming(false);
+  await acceptCall(id, data);
+});
+
+async function acceptCall(id, data) {
+  inCall = true;
+  answered = true;
+  callRef = doc(db, "calls", id);
+  currentCall = { id, mode: data.mode, callerUid: data.callerUid };
+
+  try {
+    await getMedia(data.mode);
+  } catch (err) {
+    inCall = false;
+    updateDoc(callRef, { status: "declined" }).catch(() => {});
+    logCall(currentCall, "declined", 0);
+    callRef = null;
+    currentCall = null;
+    showToast(mediaErrorText(err), 6000);
+    return;
+  }
+
+  try {
+    createPeer();
+    showOverlay(data.mode, "Connecting...");
+
+    await pc.setRemoteDescription(new RTCSessionDescription(data.offer));
+    const answer = await pc.createAnswer();
+    await pc.setLocalDescription(answer);
+    await updateDoc(callRef, {
+      answer: { type: answer.type, sdp: answer.sdp },
+      status: "active"
+    });
+
+    unsubs.push(onSnapshot(callRef, (snap) => {
+      const d = snap.data();
+      if (d && (d.status === "ended" || d.status === "declined")) endCall(false, "Call ended");
+    }));
+    listenForCandidates();
+  } catch (err) {
+    console.error(err);
+    endCall(true, "Could not join the call.");
+  }
+}
+
+// ---------- End a call ----------
+function endCall(updateRemote, message, hint) {
+  if (!inCall) return;
+  inCall = false;
+
+  const info = currentCall;
+  const duration = connectedAt ? Math.round((Date.now() - connectedAt) / 1000) : 0;
+  const outcome = connectedAt ? "completed" : (hint || "missed");
+
+  clearTimeout(ringTimeout);
+  clearInterval(timerInterval);
+  unsubs.forEach((u) => u());
+  unsubs = [];
+
+  if (updateRemote && callRef) updateDoc(callRef, { status: "ended" }).catch(() => {});
+  if (info) logCall(info, outcome, duration);
+
+  if (pc) { pc.onconnectionstatechange = null; pc.close(); pc = null; }
+  if (localStream) localStream.getTracks().forEach((t) => t.stop());
+  localStream = null;
+  remoteVideo.srcObject = null;
+  localVideo.srcObject = null;
+
+  callRef = null;
+  currentCall = null;
+  connectedAt = 0;
+  answered = false;
+  localQueue = [];
+  pendingRemote = [];
+  overlay.hidden = true;
+  setCallButtonsDisabled(false);
+  if (message) showToast(message);
+}
+
+document.getElementById("btn-hang").addEventListener("click", () => endCall(true, "Call ended"));
+
+btnMute.addEventListener("click", () => {
+  if (!localStream) return;
+  const track = localStream.getAudioTracks()[0];
+  if (!track) return;
+  track.enabled = !track.enabled;
+  btnMute.textContent = track.enabled ? "🎤" : "🔇";
+  btnMute.classList.toggle("off", !track.enabled);
+});
+
+btnCam.addEventListener("click", () => {
+  if (!localStream) return;
+  const track = localStream.getVideoTracks()[0];
+  if (!track) return;
+  track.enabled = !track.enabled;
+  btnCam.textContent = track.enabled ? "📷" : "🚫";
+  btnCam.classList.toggle("off", !track.enabled);
+});
+
+// closing the tab ends the call for the other person too
+window.addEventListener("pagehide", () => {
+  if (inCall && callRef) updateDoc(callRef, { status: "ended" }).catch(() => {});
+});
+
+// ---------- Ludo invitations ----------
+function openGame(id) {
+  const url = "ludo.html?g=" + encodeURIComponent(id);
+  if (inCall) {
+    // keep the call running in this tab and open the game in a new one
+    const w = window.open(url, "_blank");
+    if (!w) showToast("Allow pop-ups to open Ludo during a call, or end the call first.", 6000);
+  } else {
+    location.href = url;
+  }
+}
+
+function freshGameState() {
+  return {
+    pieces: { host: [-1, -1, -1, -1], guest: [-1, -1, -1, -1] },
+    turn: "host",
+    dice: null,
+    lastRoll: null,
+    rolls: 0,
+    winner: null,
+    lastEvent: ""
+  };
+}
+
+async function inviteToLudo() {
+  try {
+    const uid = auth.currentUser.uid;
+    const snap = await getDocs(query(collection(db, "games"), where("status", "in", ["invited", "playing"])));
+
+    // continue a game or an invitation that already exists
+    let existing = null;
+    snap.forEach((d) => {
+      const g = d.data();
+      if (g.hostUid !== uid && g.guestUid !== uid) return;
+      const age = g.createdAt ? Date.now() - g.createdAt.toMillis() : 0;
+      if (g.status === "playing" || (g.status === "invited" && g.hostUid === uid && age < INVITE_MS)) {
+        existing = d.id;
+      }
+    });
+    if (existing) { openGame(existing); return; }
+
+    const ref = await addDoc(collection(db, "games"), {
+      ...freshGameState(),
+      status: "invited",
+      hostUid: uid,
+      hostName: auth.currentUser.displayName || "Someone",
+      guestUid: null,
+      guestName: null,
+      createdAt: serverTimestamp()
+    });
+    openGame(ref.id);
+  } catch (err) {
+    console.error(err);
+    showToast("Could not start Ludo. Check your Firestore rules.", 6000);
+  }
+}
+
+let inviteId = null;
+let inviteTimeout = null;
+
+function showInvite(id, data) {
+  inviteId = id;
+  inviteText.textContent = shortName(data.hostName) + " invites you to play Ludo 🎲";
+  inviteBox.hidden = false;
+  clearTimeout(inviteTimeout);
+  inviteTimeout = setTimeout(hideInvite, INVITE_MS);
+}
+
+function hideInvite() {
+  clearTimeout(inviteTimeout);
+  inviteBox.hidden = true;
+  inviteId = null;
+}
+
+document.getElementById("invite-no").addEventListener("click", () => {
+  if (!inviteId) return;
+  const id = inviteId;
+  hideInvite();
+  updateDoc(doc(db, "games", id), { status: "declined" }).catch(() => {});
+});
+
+document.getElementById("invite-yes").addEventListener("click", async () => {
+  if (!inviteId) return;
+  const id = inviteId;
+  hideInvite();
+  try {
+    await updateDoc(doc(db, "games", id), {
+      status: "playing",
+      guestUid: auth.currentUser.uid,
+      guestName: auth.currentUser.displayName || "Someone",
+      startedAt: serverTimestamp()
+    });
+    openGame(id);
+  } catch (err) {
+    showToast("Could not join the game.", 5000);
+  }
+});
+
+// ---------- Listen for incoming calls and invitations ----------
+let unsubIncoming = null;
+let unsubInvites = null;
+
+onAuthStateChanged(auth, (user) => {
+  if (unsubIncoming) { unsubIncoming(); unsubIncoming = null; }
+  if (unsubInvites) { unsubInvites(); unsubInvites = null; }
+  dismissIncoming(false);
+  hideInvite();
+  if (!user) return;
+
+  unsubIncoming = onSnapshot(
+    query(collection(db, "calls"), where("status", "==", "ringing")),
+    (snap) => {
+      snap.docChanges().forEach((ch) => {
+        const data = ch.doc.data();
+        if (ch.type === "added") {
+          if (data.callerUid === user.uid) return;       // my own call
+          if (inCall || incomingId) return;              // already busy
+          const created = data.createdAt ? data.createdAt.toMillis() : Date.now();
+          if (Date.now() - created > RING_MS + 10000) return;   // old, abandoned call
+          showIncoming(ch.doc.id, data);
+        } else if (ch.type === "removed" && ch.doc.id === incomingId) {
+          dismissIncoming(true);                         // caller hung up or timed out
+        }
+      });
+    },
+    () => { /* not allowed on this account: ignore */ }
+  );
+
+  unsubInvites = onSnapshot(
+    query(collection(db, "games"), where("status", "==", "invited")),
+    (snap) => {
+      snap.docChanges().forEach((ch) => {
+        const data = ch.doc.data();
+        if (ch.type === "added") {
+          if (data.hostUid === user.uid || inviteId) return;
+          const created = data.createdAt ? data.createdAt.toMillis() : Date.now();
+          if (Date.now() - created > INVITE_MS + 10000) return;
+          showInvite(ch.doc.id, data);
+        } else if (ch.type === "removed" && ch.doc.id === inviteId) {
+          hideInvite();   // cancelled by the person who invited
+        }
+      });
+    },
+    () => { /* ignore */ }
+  );
+});

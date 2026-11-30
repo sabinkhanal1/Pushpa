@@ -1,0 +1,233 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Chatting</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+      min-height: 100vh;
+      min-height: 100dvh;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      background: linear-gradient(135deg, #1b0a14, #4a0e2e, #a61e4d, #4a0e2e);
+      background-size: 300% 300%;
+      animation: bgmove 14s ease infinite;
+      overflow: hidden;
+      color: #fff;
+    }
+    @keyframes bgmove {
+      0% { background-position: 0% 50%; }
+      50% { background-position: 100% 50%; }
+      100% { background-position: 0% 50%; }
+    }
+
+    /* floating hearts */
+    .heart {
+      position: fixed;
+      bottom: -40px;
+      opacity: 0.35;
+      animation: floatup linear infinite;
+      pointer-events: none;
+    }
+    @keyframes floatup {
+      to { transform: translateY(-115vh) rotate(25deg); opacity: 0; }
+    }
+
+    /* login screen */
+    #login-box {
+      text-align: center;
+      padding: 40px 28px;
+      width: 90%;
+      max-width: 380px;
+      background: rgba(255, 255, 255, 0.1);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      border-radius: 24px;
+    }
+    #login-box h1 { font-size: 26px; margin-bottom: 8px; }
+    #login-box p.sub { opacity: 0.8; margin-bottom: 24px; font-size: 14px; }
+    #google-btn {
+      background: #fff;
+      color: #a61e4d;
+      border: none;
+      padding: 12px 24px;
+      border-radius: 30px;
+      font-size: 16px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    #login-error { color: #ffc9d9; margin-top: 14px; font-size: 14px; min-height: 18px; }
+
+    /* chat card */
+    #chat-box {
+      width: 100%;
+      max-width: 520px;
+      height: 100vh;
+      height: 100dvh;
+      display: flex;
+      flex-direction: column;
+      background: rgba(255, 255, 255, 0.09);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      border: 1px solid rgba(255, 255, 255, 0.18);
+    }
+    @media (min-width: 560px) {
+      #chat-box { height: 92vh; border-radius: 24px; overflow: hidden; }
+    }
+    #chat-box[hidden] { display: none; }
+
+    header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 14px 18px;
+      background: rgba(0, 0, 0, 0.25);
+      border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+    }
+    header .title { font-size: 18px; font-weight: 600; }
+    header .tag { font-size: 12px; opacity: 0.75; }
+    #logout-btn {
+      background: rgba(255, 255, 255, 0.15);
+      color: #fff;
+      border: none;
+      padding: 7px 14px;
+      border-radius: 16px;
+      cursor: pointer;
+      font-size: 13px;
+    }
+
+    #messages {
+      flex: 1;
+      overflow-y: auto;
+      padding: 16px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    #messages::-webkit-scrollbar { width: 5px; }
+    #messages::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.25); border-radius: 4px; }
+
+    .day {
+      align-self: center;
+      font-size: 12px;
+      background: rgba(0, 0, 0, 0.28);
+      padding: 4px 12px;
+      border-radius: 12px;
+      margin: 10px 0;
+      opacity: 0.9;
+    }
+
+    .msg {
+      max-width: 78%;
+      padding: 9px 13px 6px;
+      border-radius: 18px;
+      font-size: 15.5px;
+      line-height: 1.4;
+      word-wrap: break-word;
+      overflow-wrap: anywhere;
+      animation: pop 0.2s ease;
+    }
+    @keyframes pop { from { transform: scale(0.92); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+
+    .mine {
+      align-self: flex-end;
+      background: linear-gradient(135deg, #ff4d8d, #c2185b);
+      border-bottom-right-radius: 5px;
+    }
+    .theirs {
+      align-self: flex-start;
+      background: rgba(255, 255, 255, 0.92);
+      color: #3a1020;
+      border-bottom-left-radius: 5px;
+    }
+
+    .meta {
+      display: flex;
+      justify-content: flex-end;
+      align-items: center;
+      gap: 5px;
+      font-size: 11px;
+      margin-top: 2px;
+      opacity: 0.85;
+    }
+    .tick { font-size: 12px; letter-spacing: -2px; }
+    .tick.seen { color: #ffe066; font-weight: bold; }
+
+    #chat-form {
+      display: flex;
+      gap: 10px;
+      padding: 12px 14px;
+      background: rgba(0, 0, 0, 0.25);
+      border-top: 1px solid rgba(255, 255, 255, 0.12);
+    }
+    #msg-input {
+      flex: 1;
+      padding: 12px 16px;
+      border-radius: 26px;
+      border: none;
+      outline: none;
+      font-size: 16px;
+      background: rgba(255, 255, 255, 0.95);
+      color: #333;
+    }
+    #send-btn {
+      width: 46px;
+      height: 46px;
+      border-radius: 50%;
+      border: none;
+      cursor: pointer;
+      font-size: 20px;
+      color: #fff;
+      background: linear-gradient(135deg, #ff4d8d, #c2185b);
+    }
+  </style>
+</head>
+<body>
+
+  <div id="login-box">
+    <h1>Messenger</h1>
+    <p class="sub">A private place, only for Sabin &amp; Pushpa</p>
+    <button id="google-btn">Continue with Google</button>
+    <p id="login-error"></p>
+  </div>
+
+  <div id="chat-box" hidden>
+    <header>
+      <div>
+        <div class="title">Chatting</div>
+        <div class="tag">Sabin ❤️ Pushpa</div>
+      </div>
+      <button id="logout-btn">Log out</button>
+    </header>
+
+    <div id="messages"></div>
+
+    <form id="chat-form">
+      <input id="msg-input" placeholder="Write something sweet..." autocomplete="off" maxlength="1000">
+      <button id="send-btn" type="submit">➤</button>
+    </form>
+  </div>
+
+  <script>
+    // floating hearts in the background
+    for (let i = 0; i < 14; i++) {
+      const h = document.createElement("div");
+      h.className = "heart";
+      h.textContent = ["❤", "💖", "💕"][i % 3];
+      h.style.left = Math.random() * 100 + "vw";
+      h.style.fontSize = 14 + Math.random() * 26 + "px";
+      h.style.animationDuration = 9 + Math.random() * 12 + "s";
+      h.style.animationDelay = Math.random() * 10 + "s";
+      document.body.appendChild(h);
+    }
+  </script>
+
+  <script type="module" src="chat.js?v=3"></script>
+</body>
+</html>

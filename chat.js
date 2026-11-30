@@ -9,12 +9,13 @@ import {
 
 // PASTE YOUR OWN CONFIG HERE (from Step 4)
 const firebaseConfig = {
-  apiKey: "PASTE_HERE",
-  authDomain: "PASTE_HERE",
-  projectId: "PASTE_HERE",
-  storageBucket: "PASTE_HERE",
-  messagingSenderId: "PASTE_HERE",
-  appId: "PASTE_HERE"
+  apiKey: "AIzaSyBmmjZPadQnPPrzsZEHcFQH1oAGzQ8TmDs",
+  authDomain: "love-express-9dc2d.firebaseapp.com",
+  projectId: "love-express-9dc2d",
+  storageBucket: "love-express-9dc2d.firebasestorage.app",
+  messagingSenderId: "301708979960",
+  appId: "1:301708979960:web:c22891f700cda18dd4950d",
+  measurementId: "G-XNM2F4EB0N"
 };
 
 const app = initializeApp(firebaseConfig);

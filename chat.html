@@ -26,7 +26,6 @@
       100% { background-position: 0% 50%; }
     }
 
-    /* floating hearts */
     .heart {
       position: fixed;
       bottom: -40px;
@@ -80,7 +79,7 @@
     @media (min-width: 560px) {
       #chat-box { height: 92vh; border-radius: 24px; overflow: hidden; }
     }
-    #chat-box[hidden] { display: none; }
+    #chat-box[hidden], #chat-form[hidden], #rec-bar[hidden], #lightbox[hidden] { display: none; }
 
     header {
       display: flex;
@@ -147,6 +146,19 @@
       border-bottom-left-radius: 5px;
     }
 
+    /* photo and voice inside a bubble */
+    .msg.media { padding: 5px 5px 6px; }
+    .msg.media .meta { padding: 0 8px; }
+    .msg img.photo {
+      display: block;
+      max-width: 100%;
+      max-height: 320px;
+      border-radius: 14px;
+      cursor: zoom-in;
+    }
+    .msg audio { display: block; width: 230px; max-width: 100%; height: 40px; }
+    .msg.audio { padding: 8px 8px 6px; }
+
     .meta {
       display: flex;
       justify-content: flex-end;
@@ -159,8 +171,17 @@
     .tick { font-size: 12px; letter-spacing: -2px; }
     .tick.seen { color: #ffe066; font-weight: bold; }
 
+    #status {
+      text-align: center;
+      font-size: 13px;
+      padding: 4px 10px;
+      min-height: 22px;
+      color: #ffe3ec;
+    }
+
     #chat-form {
       display: flex;
+      align-items: center;
       gap: 10px;
       padding: 12px 14px;
       background: rgba(0, 0, 0, 0.25);
@@ -168,6 +189,7 @@
     }
     #msg-input {
       flex: 1;
+      min-width: 0;
       padding: 12px 16px;
       border-radius: 26px;
       border: none;
@@ -176,7 +198,8 @@
       background: rgba(255, 255, 255, 0.95);
       color: #333;
     }
-    #send-btn {
+    .round-btn {
+      flex-shrink: 0;
       width: 46px;
       height: 46px;
       border-radius: 50%;
@@ -186,12 +209,53 @@
       color: #fff;
       background: linear-gradient(135deg, #ff4d8d, #c2185b);
     }
+    .round-btn.ghost { background: rgba(255, 255, 255, 0.18); }
+    .round-btn[hidden] { display: none; }
+
+    /* recording bar */
+    #rec-bar {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 12px 14px;
+      background: rgba(0, 0, 0, 0.25);
+      border-top: 1px solid rgba(255, 255, 255, 0.12);
+    }
+    #rec-bar .rec-info {
+      flex: 1;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 17px;
+      font-weight: 600;
+    }
+    .rec-dot {
+      width: 12px;
+      height: 12px;
+      border-radius: 50%;
+      background: #ff1744;
+      animation: lx-blink 1s infinite;
+    }
+    @keyframes lx-blink { 50% { opacity: 0.25; } }
+
+    /* full screen photo */
+    #lightbox {
+      position: fixed;
+      inset: 0;
+      z-index: 2000;
+      background: rgba(0, 0, 0, 0.92);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: zoom-out;
+    }
+    #lightbox img { max-width: 96vw; max-height: 92vh; border-radius: 10px; }
   </style>
 </head>
 <body>
 
   <div id="login-box">
-    <h1>Messenger</h1>
+    <h1>💌 Our Love Express</h1>
     <p class="sub">A private place, only for Sabin &amp; Pushpa</p>
     <button id="google-btn">Continue with Google</button>
     <p id="login-error"></p>
@@ -207,12 +271,24 @@
     </header>
 
     <div id="messages"></div>
+    <div id="status"></div>
 
     <form id="chat-form">
+      <button id="photo-btn" class="round-btn ghost" type="button" aria-label="Send photo">📷</button>
+      <input id="photo-input" type="file" accept="image/*" hidden>
       <input id="msg-input" placeholder="Write something sweet..." autocomplete="off" maxlength="1000">
-      <button id="send-btn" type="submit">➤</button>
+      <button id="mic-btn" class="round-btn" type="button" aria-label="Record voice message">🎤</button>
+      <button id="send-btn" class="round-btn" type="submit" hidden aria-label="Send">➤</button>
     </form>
+
+    <div id="rec-bar" hidden>
+      <button id="rec-cancel" class="round-btn ghost" type="button" aria-label="Cancel recording">🗑</button>
+      <div class="rec-info"><span class="rec-dot"></span><span id="rec-time">0:00</span></div>
+      <button id="rec-send" class="round-btn" type="button" aria-label="Send voice message">➤</button>
+    </div>
   </div>
+
+  <div id="lightbox" hidden><img alt="Photo"></div>
 
   <script>
     // floating hearts in the background
@@ -228,6 +304,6 @@
     }
   </script>
 
-  <script type="module" src="chat.js?v=3"></script>
+  <script type="module" src="chat.js?v=4"></script>
 </body>
 </html>

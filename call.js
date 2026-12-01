@@ -22,7 +22,12 @@ const auth = getAuth(app);
 const db = getFirestore(app);
 
 const ICE_SERVERS = [
-  { urls: ["stun:stun.l.google.com:19302", "stun:stun1.l.google.com:19302"] }
+  { urls: ["stun:stun.l.google.com:19302", "stun:stun1.l.google.com:19302"] },
+  { urls: "stun:stun.relay.metered.ca:80" },
+  { urls: "turn:global.relay.metered.ca:80", username: "e322df57e9b5e6a704da9152", credential: "YiqRQb67YkLS8VM+" },
+  { urls: "turn:global.relay.metered.ca:80?transport=tcp", username: "e322df57e9b5e6a704da9152", credential: "YiqRQb67YkLS8VM+" },
+  { urls: "turn:global.relay.metered.ca:443", username: "e322df57e9b5e6a704da9152", credential: "YiqRQb67YkLS8VM+" },
+  { urls: "turns:global.relay.metered.ca:443?transport=tcp", username: "e322df57e9b5e6a704da9152", credential: "YiqRQb67YkLS8VM+" }
 ];
 
 const RING_MS = 120000;          // a call rings for up to 2 minutes

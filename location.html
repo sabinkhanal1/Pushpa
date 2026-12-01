@@ -1,0 +1,271 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>Location 📍 Our Love Express</title>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css"
+        integrity="sha512-puBpdR0798OZvTTbP4A8Ix/l+A4dHDD0DGqYW6RQ+9jxkRFclaxxQb/SJAWZfWAkuyeQUytO7+7N4QKrDh+drA=="
+        crossorigin="anonymous" referrerpolicy="no-referrer">
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body { height: 100%; }
+    body {
+      font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+      color: #fff;
+      background: linear-gradient(135deg, #1b0a14, #4a0e2e, #a61e4d, #4a0e2e);
+      background-size: 300% 300%;
+      animation: bgmove 14s ease infinite;
+      display: flex; flex-direction: column; height: 100vh; height: 100dvh;
+    }
+    @keyframes bgmove { 0% { background-position: 0% 50%; } 50% { background-position: 100% 50%; } 100% { background-position: 0% 50%; } }
+
+    header {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 12px 14px; flex-shrink: 0;
+    }
+    header h1 { font-size: 18px; }
+    .pill {
+      background: rgba(255,255,255,0.18); color: #fff; border: none; cursor: pointer;
+      padding: 8px 14px; border-radius: 18px; font-size: 14px; text-decoration: none; display: inline-block;
+    }
+    .pill.main { background: linear-gradient(135deg, #ff4d8d, #c2185b); }
+    .pill.danger { background: #e53935; }
+    .pill:disabled { opacity: 0.5; cursor: not-allowed; }
+
+    #banner {
+      margin: 0 14px 10px; padding: 10px 14px; border-radius: 14px;
+      background: rgba(255,255,255,0.14); font-size: 13.5px; line-height: 1.4;
+      display: flex; align-items: center; gap: 10px; flex-wrap: wrap; flex-shrink: 0;
+    }
+    #banner .dot { width: 10px; height: 10px; border-radius: 50%; background: #9e9e9e; flex-shrink: 0; }
+    #banner.on .dot { background: #22c55e; animation: pulse2 1.4s infinite; }
+    @keyframes pulse2 { 50% { opacity: 0.35; } }
+    #banner .msg { flex: 1; min-width: 160px; }
+
+    #map-wrap { flex: 1; min-height: 0; position: relative; }
+    #map { position: absolute; inset: 0; background: #1b0a14; }
+    .leaflet-popup-content { font-size: 13px; }
+
+    .me-pin, .them-pin {
+      width: 22px; height: 22px; border-radius: 50% 50% 50% 0; transform: rotate(-45deg);
+      border: 2px solid rgba(0,0,0,0.5); box-shadow: 0 2px 6px rgba(0,0,0,0.5);
+    }
+    .me-pin { background: radial-gradient(circle at 35% 30%, #ff8a80, #e53935 60%, #b71c1c); }
+    .them-pin { background: radial-gradient(circle at 35% 30%, #fff59d, #fbc02d 60%, #f57f17); }
+
+    #msgbox {
+      margin: auto; width: 86%; max-width: 380px; text-align: center; padding: 26px 20px;
+      background: rgba(255,255,255,0.1); border: 1px solid rgba(255,255,255,0.2); border-radius: 20px;
+    }
+    #msgbox p { font-size: 15.5px; line-height: 1.5; }
+    [hidden] { display: none !important; }
+  </style>
+</head>
+<body>
+  <header>
+    <a class="pill" href="chat.html">← Chat</a>
+    <h1>📍 Location</h1>
+    <span style="width:70px"></span>
+  </header>
+
+  <div id="banner">
+    <span class="dot"></span>
+    <span class="msg" id="banner-text">Checking sign-in...</span>
+    <button id="share-btn" class="pill main" type="button" disabled>Share my location</button>
+  </div>
+
+  <div id="map-wrap"><div id="map"></div></div>
+
+  <div id="msgbox" hidden><p id="msgtext"></p></div>
+
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"
+          integrity="sha512-BwHfrr4c9kmRkLw6iXFdzcdWV/PGkVgiIyIWLLlTSXzWQzxuSg4DiQUCpauz/EWjgk5TYQqX/kvn9pG1NpYfqg=="
+          crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+    import { getAuth, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+    import {
+      getFirestore, doc, setDoc, updateDoc, onSnapshot, collection, serverTimestamp
+    } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+
+    const firebaseConfig = {
+      apiKey: "AIzaSyBmmjZPadQnPPrzsZEHcFQH1oAGzQ8TmDs",
+      authDomain: "love-express-9dc2d.firebaseapp.com",
+      projectId: "love-express-9dc2d",
+      storageBucket: "love-express-9dc2d.firebasestorage.app",
+      messagingSenderId: "301708979960",
+      appId: "1:301708979960:web:c22891f700cda18dd4950d"
+    };
+    const app = initializeApp(firebaseConfig);
+    const auth = getAuth(app);
+    const db = getFirestore(app);
+
+    const bannerEl = document.getElementById("banner");
+    const bannerText = document.getElementById("banner-text");
+    const shareBtn = document.getElementById("share-btn");
+    const mapWrap = document.getElementById("map-wrap");
+    const msgbox = document.getElementById("msgbox");
+    const msgtext = document.getElementById("msgtext");
+
+    function showMsg(text) {
+      mapWrap.hidden = true;
+      msgbox.hidden = false;
+      msgtext.textContent = text;
+    }
+
+    // ---------- Map ----------
+    const map = L.map("map", { zoomControl: true }).setView([27.7, 85.3], 4);
+    L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+      maxZoom: 19,
+      attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+    }).addTo(map);
+
+    function pinIcon(cls) {
+      return L.divIcon({ className: "", html: '<div class="' + cls + '"></div>', iconSize: [22, 22], iconAnchor: [11, 20] });
+    }
+
+    const markers = {};   // uid -> L.marker
+    let hasFitted = false;
+
+    function fmtAgo(ms) {
+      const s = Math.round((Date.now() - ms) / 1000);
+      if (s < 60) return "just now";
+      const m = Math.round(s / 60);
+      if (m < 60) return m + (m === 1 ? " minute ago" : " minutes ago");
+      const h = Math.round(m / 60);
+      return h + (h === 1 ? " hour ago" : " hours ago");
+    }
+
+    function updateMarker(uid, data, isMe) {
+      const latlng = [data.lat, data.lng];
+      const label = isMe ? "You" : (data.name ? data.name.split(" ")[0] : "Them");
+      let m = markers[uid];
+      if (!m) {
+        m = L.marker(latlng, { icon: pinIcon(isMe ? "me-pin" : "them-pin") }).addTo(map);
+        markers[uid] = m;
+      } else {
+        m.setLatLng(latlng);
+      }
+      const when = data.updatedAt ? fmtAgo(data.updatedAt.toMillis()) : "";
+      m.bindPopup("<b>" + label + "</b><br>" + when);
+    }
+
+    function removeMarker(uid) {
+      if (markers[uid]) { map.removeLayer(markers[uid]); delete markers[uid]; }
+    }
+
+    function fitAllMarkers() {
+      const list = Object.values(markers);
+      if (!list.length) return;
+      if (list.length === 1) {
+        map.setView(list[0].getLatLng(), 15);
+      } else {
+        const group = L.featureGroup(list);
+        map.fitBounds(group.getBounds().pad(0.3));
+      }
+    }
+
+    // ---------- Sharing state ----------
+    let me = null;
+    let sharing = false;
+    let watchId = null;
+    let unsubLocs = null;
+    let lastWrite = 0;
+
+    onAuthStateChanged(auth, (user) => {
+      if (!user) {
+        showMsg("Please sign in on the chat page first.");
+        return;
+      }
+      me = user;
+      bannerText.textContent = "Your location is private until you share it.";
+      shareBtn.disabled = false;
+      listenLocations();
+    });
+
+    function listenLocations() {
+      if (unsubLocs) unsubLocs();
+      unsubLocs = onSnapshot(collection(db, "locations"), (snap) => {
+        const seen = new Set();
+        snap.forEach((d) => {
+          const data = d.data();
+          if (typeof data.lat !== "number" || typeof data.lng !== "number") return;
+          if (data.sharing === false) return;
+          seen.add(d.id);
+          updateMarker(d.id, data, d.id === me.uid);
+        });
+        Object.keys(markers).forEach((uid) => { if (!seen.has(uid)) removeMarker(uid); });
+        if (!hasFitted && Object.keys(markers).length) { hasFitted = true; fitAllMarkers(); }
+      }, () => { /* ignore */ });
+    }
+
+    function setBannerSharing(on) {
+      bannerEl.classList.toggle("on", on);
+      shareBtn.textContent = on ? "Stop sharing" : "Share my location";
+      shareBtn.className = "pill " + (on ? "danger" : "main");
+      bannerText.textContent = on
+        ? "Sharing your live location. Only you two can see it."
+        : "Your location is private until you share it.";
+    }
+
+    async function startSharing() {
+      if (!navigator.geolocation) {
+        bannerText.textContent = "This browser cannot share location.";
+        return;
+      }
+      shareBtn.disabled = true;
+      watchId = navigator.geolocation.watchPosition(
+        async (pos) => {
+          shareBtn.disabled = false;
+          sharing = true;
+          setBannerSharing(true);
+          const now = Date.now();
+          if (now - lastWrite < 4000) return;   // don't write more than once every few seconds
+          lastWrite = now;
+          try {
+            await setDoc(doc(db, "locations", me.uid), {
+              lat: pos.coords.latitude,
+              lng: pos.coords.longitude,
+              name: me.displayName || "Someone",
+              sharing: true,
+              updatedAt: serverTimestamp()
+            });
+          } catch (e) { /* ignore a single failed write */ }
+        },
+        (err) => {
+          shareBtn.disabled = false;
+          sharing = false;
+          setBannerSharing(false);
+          if (err.code === err.PERMISSION_DENIED) {
+            bannerText.textContent = "Location permission was not given. Allow it in your browser settings to share.";
+          } else {
+            bannerText.textContent = "Could not get your location. Check that location services are turned on.";
+          }
+        },
+        { enableHighAccuracy: true, maximumAge: 5000, timeout: 20000 }
+      );
+    }
+
+    function stopSharing() {
+      if (watchId != null) navigator.geolocation.clearWatch(watchId);
+      watchId = null;
+      sharing = false;
+      setBannerSharing(false);
+      updateDoc(doc(db, "locations", me.uid), { sharing: false }).catch(() => {});
+    }
+
+    shareBtn.addEventListener("click", () => {
+      if (sharing) stopSharing(); else startSharing();
+    });
+
+    // stop sharing live location when the tab closes, so it doesn't look "live" forever
+    window.addEventListener("pagehide", () => {
+      if (sharing && me) {
+        updateDoc(doc(db, "locations", me.uid), { sharing: false }).catch(() => {});
+      }
+    });
+  </script>
+</body>
+</html>

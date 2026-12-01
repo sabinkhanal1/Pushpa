@@ -173,6 +173,11 @@ if (header && logoutBtn) {
   ludoBtn.textContent = "🎲";
   ludoBtn.title = "Invite to play Ludo";
 
+  const mapBtn = document.createElement("button");
+  mapBtn.className = "hdr-call-btn";
+  mapBtn.textContent = "📍";
+  mapBtn.title = "Share or view location";
+
   audioCallBtn = document.createElement("button");
   audioCallBtn.className = "hdr-call-btn";
   audioCallBtn.textContent = "📞";
@@ -184,8 +189,9 @@ if (header && logoutBtn) {
   videoCallBtn.title = "Video call";
 
   header.insertBefore(actions, logoutBtn);
-  actions.append(ludoBtn, audioCallBtn, videoCallBtn, logoutBtn);
+  actions.append(mapBtn, ludoBtn, audioCallBtn, videoCallBtn, logoutBtn);
 
+  mapBtn.addEventListener("click", () => { location.href = "location.html"; });
   ludoBtn.addEventListener("click", inviteToLudo);
   audioCallBtn.addEventListener("click", () => startCall("audio"));
   videoCallBtn.addEventListener("click", () => startCall("video"));

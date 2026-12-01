@@ -317,7 +317,7 @@ form.addEventListener("submit", async (e) => {
   }
 });
 
-// Show 🎤 when the box is empty, ➤ when there is text
+// Show the mic when the box is empty, the send arrow when there is text
 function updateButtons() {
   const hasText = input.value.trim().length > 0;
   sendBtn.hidden = !hasText;
@@ -354,4 +354,151 @@ function compressImage(file, maxSide = 900) {
     const img = new Image();
     img.onload = () => {
       const scale = Math.min(1, maxSide / Math.max(img.width, img.height));
-      const w =
+      const w = Math.round(img.width * scale);
+      const h = Math.round(img.height * scale);
+      const canvas = document.createElement("canvas");
+      canvas.width = w;
+      canvas.height = h;
+      canvas.getContext("2d").drawImage(img, 0, 0, w, h);
+      URL.revokeObjectURL(url);
+
+      let quality = 0.72;
+      let data = canvas.toDataURL("image/jpeg", quality);
+      while (data.length > 800000 && quality > 0.3) {
+        quality -= 0.1;
+        data = canvas.toDataURL("image/jpeg", quality);
+      }
+      if (data.length > 800000) reject(new Error("Photo too big"));
+      else resolve(data);
+    };
+    img.onerror = () => {
+      URL.revokeObjectURL(url);
+      reject(new Error("Could not read photo"));
+    };
+    img.src = url;
+  });
+}
+
+// Close the full screen photo
+lightbox.addEventListener("click", () => {
+  lightbox.hidden = true;
+  lightbox.querySelector("img").src = "";
+});
+
+// ---------- Voice messages ----------
+const MAX_SECONDS = 60;
+let recorder = null;
+let recStream = null;
+let chunks = [];
+let recStartedAt = 0;
+let recInterval = null;
+let recCancelled = false;
+
+function formatSecs(s) {
+  const m = Math.floor(s / 60);
+  return m + ":" + String(s % 60).padStart(2, "0");
+}
+
+function showRecordingUI(on) {
+  form.hidden = on;
+  recBar.hidden = !on;
+}
+
+micBtn.addEventListener("click", startRecording);
+document.getElementById("rec-cancel").addEventListener("click", cancelRecording);
+document.getElementById("rec-send").addEventListener("click", () => {
+  if (recorder && recorder.state !== "inactive") recorder.stop();
+});
+
+async function startRecording() {
+  if (!navigator.mediaDevices || !window.MediaRecorder) {
+    setStatus("Voice recording is not supported on this browser.", 5000);
+    return;
+  }
+  try {
+    recStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+  } catch (err) {
+    setStatus("Please allow the microphone to record voice messages.", 6000);
+    return;
+  }
+
+  const mime = ["audio/webm;codecs=opus", "audio/mp4", "audio/webm"]
+    .find((t) => MediaRecorder.isTypeSupported(t));
+  const options = { audioBitsPerSecond: 32000 };
+  if (mime) options.mimeType = mime;
+
+  try {
+    recorder = new MediaRecorder(recStream, options);
+  } catch (err) {
+    recStream.getTracks().forEach((t) => t.stop());
+    setStatus("Voice recording is not supported on this browser.", 5000);
+    return;
+  }
+
+  chunks = [];
+  recCancelled = false;
+  recorder.ondataavailable = (e) => { if (e.data.size > 0) chunks.push(e.data); };
+  recorder.onstop = finishRecording;
+  recorder.start();
+
+  recStartedAt = Date.now();
+  recTime.textContent = "0:00";
+  showRecordingUI(true);
+  recInterval = setInterval(() => {
+    const secs = Math.floor((Date.now() - recStartedAt) / 1000);
+    recTime.textContent = formatSecs(secs);
+    if (secs >= MAX_SECONDS && recorder.state !== "inactive") recorder.stop();
+  }, 250);
+}
+
+function cancelRecording() {
+  recCancelled = true;
+  if (recorder && recorder.state !== "inactive") {
+    recorder.stop();
+  } else {
+    cleanupRecording();
+  }
+}
+
+function cleanupRecording() {
+  clearInterval(recInterval);
+  if (recStream) recStream.getTracks().forEach((t) => t.stop());
+  recStream = null;
+  recorder = null;
+  showRecordingUI(false);
+}
+
+async function finishRecording() {
+  const type = (recorder && recorder.mimeType) || "audio/webm";
+  const tooShort = Date.now() - recStartedAt < 700;
+  cleanupRecording();
+  if (recCancelled) return;
+  if (tooShort) {
+    setStatus("Too short. Hold on a little longer.", 3000);
+    return;
+  }
+
+  setStatus("Sending voice message...");
+  try {
+    const blob = new Blob(chunks, { type });
+    const dataUrl = await blobToDataURL(blob);
+    if (dataUrl.length > 850000) {
+      setStatus("That voice message is too long. Keep it under 1 minute.", 5000);
+      return;
+    }
+    await sendMessage({ type: "audio", audio: dataUrl });
+    setStatus("");
+  } catch (err) {
+    console.error(err);
+    setStatus("Voice message could not be sent.", 5000);
+  }
+}
+
+function blobToDataURL(blob) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result);
+    reader.onerror = () => reject(reader.error);
+    reader.readAsDataURL(blob);
+  });
+}

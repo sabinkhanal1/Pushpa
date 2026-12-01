@@ -3,7 +3,7 @@ import {
   getAuth, GoogleAuthProvider, signInWithPopup, onAuthStateChanged, signOut
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import {
-  getFirestore, collection, addDoc, updateDoc, query, orderBy, limitToLast,
+  getFirestore, collection, doc, addDoc, setDoc, updateDoc, query, orderBy, limitToLast,
   onSnapshot, serverTimestamp
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
@@ -36,6 +36,26 @@ extraStyle.textContent = `
   .msg.call-log .call-main.missed { color: #ffb4c0; }
   .msg.call-log .call-sub { font-size: 12.5px; opacity: 0.85; margin-top: 2px; }
   .msg.call-log .meta { justify-content: center; }
+
+  #typing {
+    display: flex; align-items: center; gap: 8px;
+    padding: 2px 18px 6px; font-size: 13px; color: #ffe3ec;
+  }
+  #typing[hidden] { display: none; }
+  .tdots i {
+    display: inline-block; width: 6px; height: 6px; border-radius: 50%;
+    background: #ffe3ec; margin-right: 3px; animation: tdot 1.2s infinite;
+  }
+  .tdots i:nth-child(2) { animation-delay: 0.2s; }
+  .tdots i:nth-child(3) { animation-delay: 0.4s; }
+  @keyframes tdot {
+    0%, 60%, 100% { opacity: 0.25; transform: translateY(0); }
+    30% { opacity: 1; transform: translateY(-3px); }
+  }
+  .sound-toggle {
+    margin-left: 8px; background: rgba(255,255,255,0.15); border: none; color: #fff;
+    border-radius: 10px; padding: 1px 7px; font-size: 12px; cursor: pointer; vertical-align: middle;
+  }
 `;
 document.head.appendChild(extraStyle);
 
@@ -61,10 +81,131 @@ let currentUser = null;
 const rendered = new Map();   // message id -> { time, tick }
 let lastDayShown = "";
 let firstRender = true;
+let hasLoaded = false;
 
 function setStatus(text, clearAfterMs) {
   statusEl.textContent = text;
   if (clearAfterMs) setTimeout(() => { if (statusEl.textContent === text) statusEl.textContent = ""; }, clearAfterMs);
+}
+
+// ---------- Sounds (made with the browser, no files needed) ----------
+let soundOn = true;
+try { soundOn = localStorage.getItem("lx-sound") !== "off"; } catch (e) { /* ignore */ }
+let audioCtx = null;
+
+function getCtx() {
+  if (!audioCtx) {
+    try { audioCtx = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { /* no sound */ }
+  }
+  return audioCtx;
+}
+
+async function unlockAudio() {
+  const c = getCtx();
+  if (c && c.state === "suspended") {
+    try { await c.resume(); } catch (e) { /* ignore */ }
+  }
+}
+// browsers only allow sound after a tap or key press, so unlock on the first one
+["pointerdown", "keydown", "touchstart"].forEach((ev) =>
+  document.addEventListener(ev, unlockAudio, { passive: true })
+);
+
+function tone(freq, start, dur, vol) {
+  const c = audioCtx;
+  if (!c || c.state !== "running") return;
+  const t0 = c.currentTime + start;
+  const o = c.createOscillator();
+  const g = c.createGain();
+  o.type = "sine";
+  o.frequency.setValueAtTime(freq, t0);
+  g.gain.setValueAtTime(0.0001, t0);
+  g.gain.exponentialRampToValueAtTime(vol, t0 + 0.01);
+  g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+  o.connect(g);
+  g.connect(c.destination);
+  o.start(t0);
+  o.stop(t0 + dur + 0.02);
+}
+
+function playSend() {
+  if (!soundOn) return;
+  tone(660, 0, 0.09, 0.12);
+  tone(990, 0.07, 0.12, 0.10);
+}
+
+function playReceive() {
+  if (!soundOn) return;
+  tone(880, 0, 0.18, 0.16);
+  tone(1320, 0.14, 0.28, 0.14);
+}
+
+// small bell button next to the names in the header
+const tagEl = document.querySelector("#chat-box header .tag");
+let soundBtn = null;
+if (tagEl) {
+  soundBtn = document.createElement("button");
+  soundBtn.type = "button";
+  soundBtn.className = "sound-toggle";
+  soundBtn.title = "Message sounds on or off";
+  tagEl.appendChild(soundBtn);
+  soundBtn.addEventListener("click", () => {
+    soundOn = !soundOn;
+    try { localStorage.setItem("lx-sound", soundOn ? "on" : "off"); } catch (e) { /* ignore */ }
+    updateSoundBtn();
+    if (soundOn) unlockAudio().then(playReceive);
+  });
+}
+function updateSoundBtn() {
+  if (soundBtn) soundBtn.textContent = soundOn ? "🔔" : "🔕";
+}
+updateSoundBtn();
+
+// ---------- Typing indicator ----------
+const typingEl = document.createElement("div");
+typingEl.id = "typing";
+typingEl.hidden = true;
+typingEl.innerHTML = '<span class="tdots"><i></i><i></i><i></i></span><span>typing...</span>';
+messagesDiv.insertAdjacentElement("afterend", typingEl);
+
+let typingTimer = null;       // I stopped typing
+let lastTypingWrite = 0;
+let iAmTyping = false;
+let unsubTyping = null;
+let typingHideTimer = null;   // the other person stopped sending updates
+
+async function setTyping(flag) {
+  if (!auth.currentUser) return;
+  try {
+    await setDoc(doc(db, "typing", auth.currentUser.uid), { typing: flag, at: serverTimestamp() });
+  } catch (e) { /* typing status is optional */ }
+}
+
+function stopTyping() {
+  clearTimeout(typingTimer);
+  if (iAmTyping) {
+    iAmTyping = false;
+    lastTypingWrite = 0;
+    setTyping(false);
+  }
+}
+
+function showTyping(on) {
+  const nearBottom =
+    messagesDiv.scrollHeight - messagesDiv.scrollTop - messagesDiv.clientHeight < 150;
+  typingEl.hidden = !on;
+  if (on && nearBottom) messagesDiv.scrollTop = messagesDiv.scrollHeight;
+}
+
+function listenTyping(user) {
+  if (unsubTyping) unsubTyping();
+  unsubTyping = onSnapshot(collection(db, "typing"), (snap) => {
+    let other = false;
+    snap.forEach((d) => { if (d.id !== user.uid && d.data().typing === true) other = true; });
+    showTyping(other);
+    clearTimeout(typingHideTimer);
+    if (other) typingHideTimer = setTimeout(() => showTyping(false), 6000);
+  }, () => { /* ignore */ });
 }
 
 // ---------- Login / Logout ----------
@@ -84,6 +225,7 @@ function resetChatView() {
   rendered.clear();
   lastDayShown = "";
   firstRender = true;
+  hasLoaded = false;
   lastDocs = [];
 }
 
@@ -91,6 +233,9 @@ onAuthStateChanged(auth, (user) => {
   currentUser = user;
   if (!user) {
     if (unsubscribe) unsubscribe();
+    if (unsubTyping) { unsubTyping(); unsubTyping = null; }
+    stopTyping();
+    showTyping(false);
     cancelRecording();
     resetChatView();
     loginBox.hidden = false;
@@ -100,6 +245,7 @@ onAuthStateChanged(auth, (user) => {
   loginBox.hidden = true;
   chatBox.hidden = false;
   listenForMessages(user);
+  listenTyping(user);
 });
 
 // ---------- Real-time messages ----------
@@ -111,8 +257,10 @@ function listenForMessages(user) {
   unsubscribe = onSnapshot(
     q,
     (snapshot) => {
+      const initial = !hasLoaded;   // the first batch is old messages, so no sound
+      hasLoaded = true;
       lastDocs = snapshot.docs;
-      render(user);
+      render(user, initial);
       markSeen(user);
     },
     (error) => {
@@ -240,7 +388,8 @@ function buildBubble(m, isMine, myUid) {
 
 // Only NEW messages are added to the page, so a voice message
 // that is playing is never interrupted by a refresh.
-function render(user) {
+function render(user, initial) {
+  let gotNewFromOther = false;
   const nearBottom =
     messagesDiv.scrollHeight - messagesDiv.scrollTop - messagesDiv.clientHeight < 150;
   let added = false;
@@ -263,6 +412,7 @@ function render(user) {
       rendered.set(d.id, rec);
       messagesDiv.appendChild(rec.bubble);
       added = true;
+      if (!initial && m.uid !== user.uid && (m.type || "text") !== "call") gotNewFromOther = true;
     }
 
     rec.time.textContent = formatTime(date);
@@ -275,6 +425,10 @@ function render(user) {
 
   if (added && (firstRender || nearBottom)) {
     messagesDiv.scrollTop = messagesDiv.scrollHeight;
+  }
+  if (gotNewFromOther) {
+    playReceive();
+    showTyping(false);
   }
   if (lastDocs.length) firstRender = false;
 }
@@ -295,12 +449,14 @@ document.addEventListener("visibilitychange", () => {
 
 // ---------- Sending ----------
 async function sendMessage(fields) {
-  await addDoc(collection(db, "messages"), {
+  const saving = addDoc(collection(db, "messages"), {
     ...fields,
     uid: auth.currentUser.uid,
     createdAt: serverTimestamp(),
     seen: false
   });
+  playSend();
+  await saving;
 }
 
 // Text
@@ -310,6 +466,7 @@ form.addEventListener("submit", async (e) => {
   if (!text) return;
   input.value = "";
   updateButtons();
+  stopTyping();
   try {
     await sendMessage({ type: "text", text });
   } catch (err) {
@@ -323,7 +480,18 @@ function updateButtons() {
   sendBtn.hidden = !hasText;
   micBtn.hidden = hasText;
 }
-input.addEventListener("input", updateButtons);
+input.addEventListener("input", () => {
+  updateButtons();
+  if (input.value.trim().length === 0) { stopTyping(); return; }
+  const now = Date.now();
+  if (!iAmTyping || now - lastTypingWrite > 2500) {
+    iAmTyping = true;
+    lastTypingWrite = now;
+    setTyping(true);
+  }
+  clearTimeout(typingTimer);
+  typingTimer = setTimeout(stopTyping, 3000);
+});
 updateButtons();
 
 // ---------- Photos ----------

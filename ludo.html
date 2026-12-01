@@ -1,0 +1,599 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>Ludo 🎲 Our Love Express</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+      min-height: 100vh; min-height: 100dvh;
+      color: #fff;
+      background: linear-gradient(135deg, #1b0a14, #4a0e2e, #a61e4d, #4a0e2e);
+      background-size: 300% 300%;
+      animation: bgmove 14s ease infinite;
+      display: flex; flex-direction: column; align-items: center;
+      padding: 10px 10px 24px;
+    }
+    @keyframes bgmove { 0% { background-position: 0% 50%; } 50% { background-position: 100% 50%; } 100% { background-position: 0% 50%; } }
+
+    header { width: 100%; max-width: 560px; display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
+    header h1 { font-size: 19px; }
+    .pill {
+      background: rgba(255,255,255,0.18); color: #fff; border: none; cursor: pointer;
+      padding: 8px 14px; border-radius: 18px; font-size: 14px; text-decoration: none; display: inline-block;
+    }
+    .pill.main { background: linear-gradient(135deg, #ff4d8d, #c2185b); }
+    .pill.danger { background: #e53935; }
+
+    #msgbox {
+      margin-top: 60px; width: 100%; max-width: 380px; text-align: center; padding: 30px 22px;
+      background: rgba(255,255,255,0.1); border: 1px solid rgba(255,255,255,0.2); border-radius: 22px;
+    }
+    #msgbox p { font-size: 17px; line-height: 1.45; margin-bottom: 18px; }
+    #msgbox .btns { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }
+    [hidden] { display: none !important; }
+
+    #game { width: 100%; max-width: 560px; display: flex; flex-direction: column; align-items: center; gap: 10px; }
+    .players { display: flex; width: 100%; gap: 8px; }
+    .pl {
+      flex: 1; padding: 8px 10px; border-radius: 14px; font-size: 14px; font-weight: 600;
+      background: rgba(255,255,255,0.1); border: 2px solid transparent;
+      display: flex; align-items: center; gap: 8px; min-width: 0;
+    }
+    .pl span.n { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .pl.active { border-color: #ffe066; background: rgba(255,224,102,0.18); }
+    .dot { flex-shrink: 0; width: 14px; height: 14px; border-radius: 50%; border: 2px solid rgba(0,0,0,0.4); }
+
+    #board-wrap { width: min(calc(100vw - 20px), 560px, 60vh); width: min(calc(100vw - 20px), 560px, 60dvh); aspect-ratio: 1; }
+    #board {
+      position: relative; width: 100%; height: 100%; background: #fff; border-radius: 12px;
+      overflow: hidden; box-shadow: 0 10px 40px rgba(0,0,0,0.5);
+    }
+    #board.flip { transform: rotate(180deg); }
+    .cell { position: absolute; display: flex; align-items: center; justify-content: center; }
+    .cell.track { box-shadow: inset 0 0 0 1px rgba(0,0,0,0.25); }
+    .cell.star::after { content: "★"; color: #9e9e9e; font-size: min(3.4vw, 18px); line-height: 1; }
+    .cell.start::after { content: "★"; color: rgba(255,255,255,0.9); font-size: min(3.4vw, 18px); line-height: 1; }
+    .cell.hcol { box-shadow: inset 0 0 0 1px rgba(0,0,0,0.2); }
+    .yin { border-radius: 14px; }
+    .slot { position: absolute; width: 8.5%; aspect-ratio: 1; border-radius: 50%; background: rgba(0,0,0,0.12); transform: translate(-50%, -50%); }
+
+    .piece {
+      position: absolute; width: 4.6%; aspect-ratio: 1; border-radius: 50%;
+      transform: translate(-50%, -50%);
+      transition: left 0.35s ease, top 0.35s ease;
+      border: 2px solid rgba(0,0,0,0.55);
+      box-shadow: 0 2px 5px rgba(0,0,0,0.45);
+      z-index: 2;
+    }
+    .piece.host { background: radial-gradient(circle at 35% 30%, #ff8a80, #e53935 55%, #b71c1c); }
+    .piece.guest { background: radial-gradient(circle at 35% 30%, #fff59d, #fbc02d 55%, #f57f17); }
+    .piece.can { cursor: pointer; z-index: 5; animation: pulse 0.8s infinite; border-color: #fff; }
+    @keyframes pulse { 0%,100% { box-shadow: 0 0 0 0 rgba(255,255,255,0.9); } 50% { box-shadow: 0 0 0 8px rgba(255,255,255,0); } }
+
+    .dice-row { display: flex; align-items: center; gap: 16px; }
+    #dice {
+      width: 72px; height: 72px; border-radius: 16px; background: #fff; color: #222;
+      font-size: 56px; line-height: 72px; text-align: center; box-shadow: 0 4px 14px rgba(0,0,0,0.4);
+    }
+    #dice.used { opacity: 0.55; }
+    #dice.rolling { animation: shake 0.25s infinite; }
+    @keyframes shake { 0% { transform: rotate(-8deg); } 50% { transform: rotate(8deg); } 100% { transform: rotate(-8deg); } }
+    #roll-btn {
+      padding: 14px 26px; border: none; border-radius: 28px; font-size: 18px; font-weight: 700; cursor: pointer; color: #fff;
+      background: linear-gradient(135deg, #ff4d8d, #c2185b);
+    }
+    #roll-btn:disabled { opacity: 0.4; cursor: not-allowed; }
+    #status { min-height: 24px; font-size: 15px; text-align: center; padding: 0 8px; }
+    .controls { display: flex; gap: 10px; }
+
+    #end {
+      position: fixed; inset: 0; z-index: 50; background: rgba(0,0,0,0.78);
+      display: flex; align-items: center; justify-content: center;
+    }
+    #end .card {
+      width: 88%; max-width: 340px; text-align: center; padding: 30px 22px; border-radius: 24px;
+      background: linear-gradient(135deg, #4a0e2e, #a61e4d);
+    }
+    #end .big { font-size: 64px; }
+    #end h2 { margin: 10px 0 20px; font-size: 24px; }
+    #end .btns { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }
+  </style>
+</head>
+<body>
+  <header>
+    <a class="pill" href="chat.html">← Chat</a>
+    <h1>🎲 Ludo</h1>
+    <span style="width:70px"></span>
+  </header>
+
+  <div id="msgbox"><p id="msgtext">Loading...</p><div class="btns" id="msgbtns"></div></div>
+
+  <div id="game" hidden>
+    <div class="players">
+      <div class="pl" id="pl-host"><span class="dot" style="background:#e53935"></span><span class="n" id="n-host"></span></div>
+      <div class="pl" id="pl-guest"><span class="dot" style="background:#fbc02d"></span><span class="n" id="n-guest"></span></div>
+    </div>
+    <div id="board-wrap"><div id="board"></div></div>
+    <div class="dice-row">
+      <div id="dice">🎲</div>
+      <button id="roll-btn" type="button">Roll</button>
+    </div>
+    <div id="status"></div>
+    <div class="controls"><button id="quit-btn" class="pill danger" type="button">End game</button></div>
+  </div>
+
+  <div id="end" hidden>
+    <div class="card">
+      <div class="big" id="end-icon">🎉</div>
+      <h2 id="end-title"></h2>
+      <div class="btns">
+        <button id="again-btn" class="pill main" type="button">Play again</button>
+        <a class="pill" href="chat.html">Back to chat</a>
+      </div>
+    </div>
+  </div>
+
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+    import { getAuth, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+    import {
+      getFirestore, collection, doc, query, where, getDocs, onSnapshot, updateDoc, increment, serverTimestamp
+    } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+
+    const firebaseConfig = {
+      apiKey: "AIzaSyBmmjZPadQnPPrzsZEHcFQH1oAGzQ8TmDs",
+      authDomain: "love-express-9dc2d.firebaseapp.com",
+      projectId: "love-express-9dc2d",
+      storageBucket: "love-express-9dc2d.firebasestorage.app",
+      messagingSenderId: "301708979960",
+      appId: "1:301708979960:web:c22891f700cda18dd4950d"
+    };
+    const app = initializeApp(firebaseConfig);
+    const auth = getAuth(app);
+    const db = getFirestore(app);
+
+    // ================= Board geometry =================
+    // 52 cells around the board, clockwise. Cell = [row, col] on a 15 x 15 grid.
+    const PATH = [];
+    for (let c = 0; c <= 5; c++) PATH.push([6, c]);
+    for (let r = 5; r >= 0; r--) PATH.push([r, 6]);
+    PATH.push([0, 7], [0, 8]);
+    for (let r = 1; r <= 5; r++) PATH.push([r, 8]);
+    for (let c = 9; c <= 14; c++) PATH.push([6, c]);
+    PATH.push([7, 14], [8, 14]);
+    for (let c = 13; c >= 9; c--) PATH.push([8, c]);
+    for (let r = 9; r <= 14; r++) PATH.push([r, 8]);
+    PATH.push([14, 7], [14, 6]);
+    for (let r = 13; r >= 9; r--) PATH.push([r, 6]);
+    for (let c = 5; c >= 0; c--) PATH.push([8, c]);
+    PATH.push([7, 0]);
+
+    const COLORS = { red: "#e53935", green: "#43a047", yellow: "#fbc02d", blue: "#1e88e5" };
+    const START_IDX = { red: 1, green: 14, yellow: 27, blue: 40 };
+    const SAFE = new Set([1, 14, 27, 40, 9, 22, 35, 48]);
+    const HOME = {
+      red:    [[7, 1], [7, 2], [7, 3], [7, 4], [7, 5]],
+      green:  [[1, 7], [2, 7], [3, 7], [4, 7], [5, 7]],
+      yellow: [[7, 13], [7, 12], [7, 11], [7, 10], [7, 9]],
+      blue:   [[13, 7], [12, 7], [11, 7], [10, 7], [9, 7]]
+    };
+    const YARD = {   // [x, y] centres of the 4 pieces waiting at home
+      red:    [[2, 2], [4, 2], [2, 4], [4, 4]],
+      green:  [[11, 2], [13, 2], [11, 4], [13, 4]],
+      yellow: [[11, 11], [13, 11], [11, 13], [13, 13]],
+      blue:   [[2, 11], [4, 11], [2, 13], [4, 13]]
+    };
+    const SIDE_COLOR = { host: "red", guest: "yellow" };
+    const FINISH_BASE = { red: [6.85, 7.5], yellow: [8.15, 7.5] };
+    const U = 100 / 15;
+
+    const board = document.getElementById("board");
+
+    function rect(r, c, h, w, bg, cls, parent) {
+      const d = document.createElement("div");
+      d.className = "cell " + (cls || "");
+      d.style.cssText = `left:${c * U}%;top:${r * U}%;width:${w * U}%;height:${h * U}%;background:${bg}`;
+      (parent || board).appendChild(d);
+      return d;
+    }
+
+    function buildBoard() {
+      // four yards
+      [["red", 0, 0], ["green", 0, 9], ["yellow", 9, 9], ["blue", 9, 0]].forEach(([col, r, c]) => {
+        rect(r, c, 6, 6, COLORS[col]);
+        rect(r + 1, c + 1, 4, 4, "#fff", "yin");
+        YARD[col].forEach(([x, y]) => {
+          const s = document.createElement("div");
+          s.className = "slot";
+          s.style.left = x * U + "%";
+          s.style.top = y * U + "%";
+          board.appendChild(s);
+        });
+      });
+      // track
+      PATH.forEach(([r, c], idx) => {
+        let bg = "#fff";
+        let cls = "track";
+        const startColor = Object.keys(START_IDX).find((k) => START_IDX[k] === idx);
+        if (startColor) { bg = COLORS[startColor]; cls += " start"; }
+        else if (SAFE.has(idx)) cls += " star";
+        rect(r, c, 1, 1, bg, cls);
+      });
+      // home columns
+      Object.keys(HOME).forEach((col) => HOME[col].forEach(([r, c]) => rect(r, c, 1, 1, COLORS[col], "hcol")));
+      // centre
+      rect(6, 6, 3, 3, "conic-gradient(from -45deg, #43a047 0 25%, #fbc02d 0 50%, #1e88e5 0 75%, #e53935 0 100%)");
+    }
+    buildBoard();
+
+    // pieces (created once, then moved)
+    const pieceEls = { host: [], guest: [] };
+    ["host", "guest"].forEach((side) => {
+      for (let i = 0; i < 4; i++) {
+        const el = document.createElement("div");
+        el.className = "piece " + side;
+        el.addEventListener("click", () => onPieceClick(side, i));
+        board.appendChild(el);
+        pieceEls[side].push(el);
+      }
+    });
+
+    // ================= Game rules =================
+    function canMove(p, dice) {
+      if (p === 56) return false;
+      if (p === -1) return dice === 6;
+      return p + dice <= 56;
+    }
+    function movableList(arr, dice) {
+      const list = [];
+      arr.forEach((p, i) => { if (canMove(p, dice)) list.push(i); });
+      return list;
+    }
+    function otherSide(s) { return s === "host" ? "guest" : "host"; }
+    function shortName(n) { return (n || "Player").split(" ")[0]; }
+
+    function pieceXY(side, p, i) {
+      const col = SIDE_COLOR[side];
+      if (p === -1) return { x: YARD[col][i][0], y: YARD[col][i][1] };
+      if (p <= 50) {
+        const [r, c] = PATH[(START_IDX[col] + p) % 52];
+        return { x: c + 0.5, y: r + 0.5 };
+      }
+      if (p <= 55) {
+        const [r, c] = HOME[col][p - 51];
+        return { x: c + 0.5, y: r + 0.5 };
+      }
+      const [bx, by] = FINISH_BASE[col];
+      return { x: bx, y: by + (i - 1.5) * 0.3 };
+    }
+
+    function computeMove(s, side, idx) {
+      const dice = s.dice;
+      const mine = s.pieces[side].slice();
+      const opp = otherSide(side);
+      const oppPieces = s.pieces[opp].slice();
+      const p = mine[idx];
+      const np = p === -1 ? 0 : p + dice;
+      mine[idx] = np;
+
+      let captured = false;
+      if (np <= 50) {
+        const abs = (START_IDX[SIDE_COLOR[side]] + np) % 52;
+        if (!SAFE.has(abs)) {
+          oppPieces.forEach((q, i) => {
+            if (q >= 0 && q <= 50 && (START_IDX[SIDE_COLOR[opp]] + q) % 52 === abs) {
+              oppPieces[i] = -1;
+              captured = true;
+            }
+          });
+        }
+      }
+      const reachedHome = np === 56;
+      const won = mine.every((x) => x === 56);
+      const extra = dice === 6 || captured || reachedHome;
+      const name = shortName(side === "host" ? s.hostName : s.guestName);
+
+      let event = name + " moved";
+      if (captured) event = name + " captured a piece! 💥";
+      else if (reachedHome) event = name + " got a piece home 🏠";
+      if (won) event = name + " won! 🎉";
+      else if (extra) event += " and plays again";
+
+      const update = {
+        pieces: side === "host" ? { host: mine, guest: oppPieces } : { host: oppPieces, guest: mine },
+        dice: null,
+        turn: won ? side : (extra ? side : opp),
+        lastEvent: event
+      };
+      if (won) { update.status = "finished"; update.winner = side; }
+      return update;
+    }
+
+    // ================= Screen helpers =================
+    const msgbox = document.getElementById("msgbox");
+    const msgtext = document.getElementById("msgtext");
+    const msgbtns = document.getElementById("msgbtns");
+    const gameEl = document.getElementById("game");
+    const endEl = document.getElementById("end");
+
+    function showMsg(text, buttons) {
+      gameEl.hidden = true;
+      endEl.hidden = true;
+      msgbox.hidden = false;
+      msgtext.textContent = text;
+      msgbtns.innerHTML = "";
+      (buttons || []).forEach((b) => {
+        const el = document.createElement(b.href ? "a" : "button");
+        el.className = "pill " + (b.cls || "");
+        el.textContent = b.text;
+        if (b.href) el.href = b.href;
+        if (b.onClick) el.addEventListener("click", b.onClick);
+        msgbtns.appendChild(el);
+      });
+    }
+
+    // ================= Game state =================
+    let me = null, ref = null, gameId = new URLSearchParams(location.search).get("g");
+    let state = null, mySide = null, unsub = null;
+    let busy = false, skipTimer = null, inviteTimer = null;
+    let rolling = false, lastRollsSeen = null;
+
+    onAuthStateChanged(auth, async (user) => {
+      if (!user) {
+        showMsg("Please sign in on the chat page first.", [{ text: "Open chat", href: "chat.html", cls: "main" }]);
+        return;
+      }
+      me = user;
+      if (!gameId) await findActiveGame();
+      if (gameId) listen();
+    });
+
+    async function findActiveGame() {
+      try {
+        const snap = await getDocs(query(collection(db, "games"), where("status", "in", ["invited", "playing"])));
+        snap.forEach((d) => {
+          const g = d.data();
+          if (g.hostUid === me.uid || g.guestUid === me.uid) gameId = d.id;
+        });
+      } catch (e) { /* handled below */ }
+      if (!gameId) {
+        showMsg("No game in progress. Open the chat and tap the dice button to invite her or him to play.", [
+          { text: "Back to chat", href: "chat.html", cls: "main" }
+        ]);
+      }
+    }
+
+    function listen() {
+      ref = doc(db, "games", gameId);
+      unsub = onSnapshot(ref, (snap) => {
+        state = snap.exists() ? snap.data() : null;
+        render();
+      }, () => showMsg("Could not open this game.", [{ text: "Back to chat", href: "chat.html", cls: "main" }]));
+    }
+
+    function render() {
+      if (!state) {
+        showMsg("This game was not found.", [{ text: "Back to chat", href: "chat.html", cls: "main" }]);
+        return;
+      }
+      mySide = state.hostUid === me.uid ? "host" : (state.guestUid === me.uid ? "guest" : null);
+      const back = { text: "Back to chat", href: "chat.html", cls: "main" };
+
+      if (state.status === "declined") { showMsg("The invitation was declined.", [back]); return; }
+      if (state.status === "cancelled") { showMsg(state.lastEvent || "This game has ended.", [back]); return; }
+
+      if (state.status === "invited") {
+        if (mySide === "host") {
+          showMsg("Waiting for the invitation to be accepted... 🎲", [
+            { text: "Cancel invitation", cls: "danger", onClick: () => updateDoc(ref, { status: "cancelled", lastEvent: "The invitation was cancelled." }) }
+          ]);
+          if (!inviteTimer) {
+            inviteTimer = setTimeout(() => {
+              if (state && state.status === "invited") updateDoc(ref, { status: "cancelled", lastEvent: "The invitation expired." }).catch(() => {});
+            }, 180000);
+          }
+        } else {
+          showMsg(shortName(state.hostName) + " invited you to play Ludo 🎲", [
+            { text: "Accept", cls: "main", onClick: acceptInvite },
+            { text: "Decline", cls: "danger", onClick: () => updateDoc(ref, { status: "declined" }) }
+          ]);
+        }
+        return;
+      }
+
+      if (!mySide) { showMsg("This game is for two other players.", [back]); return; }
+
+      // playing or finished
+      msgbox.hidden = true;
+      gameEl.hidden = false;
+      board.classList.toggle("flip", mySide === "guest");   // each player sees their own pieces on the left
+
+      document.getElementById("n-host").textContent = shortName(state.hostName) + (mySide === "host" ? " (you)" : "");
+      document.getElementById("n-guest").textContent = shortName(state.guestName) + (mySide === "guest" ? " (you)" : "");
+      document.getElementById("pl-host").classList.toggle("active", state.status === "playing" && state.turn === "host");
+      document.getElementById("pl-guest").classList.toggle("active", state.status === "playing" && state.turn === "guest");
+
+      // dice animation when a new roll arrives
+      if (lastRollsSeen !== null && state.rolls > lastRollsSeen && state.dice != null) startRollAnimation();
+      lastRollsSeen = state.rolls;
+
+      showDice();
+      renderPieces();
+      updateControls();
+
+      if (state.status === "finished") {
+        endEl.hidden = false;
+        const iWon = state.winner === mySide;
+        document.getElementById("end-icon").textContent = iWon ? "🎉" : "💖";
+        document.getElementById("end-title").textContent = iWon
+          ? "You won!"
+          : shortName(state.winner === "host" ? state.hostName : state.guestName) + " won this time";
+      } else {
+        endEl.hidden = true;
+      }
+    }
+
+    async function acceptInvite() {
+      try {
+        await updateDoc(ref, {
+          status: "playing",
+          guestUid: me.uid,
+          guestName: me.displayName || "Player",
+          startedAt: serverTimestamp()
+        });
+      } catch (e) { /* ignore */ }
+    }
+
+    // ---------- Dice ----------
+    const FACES = ["⚀", "⚁", "⚂", "⚃", "⚄", "⚅"];
+    const diceEl = document.getElementById("dice");
+
+    function showDice() {
+      if (rolling) return;
+      const v = state.dice != null ? state.dice : state.lastRoll;
+      diceEl.textContent = v ? FACES[v - 1] : "🎲";
+      diceEl.classList.toggle("used", state.dice == null && !!state.lastRoll);
+    }
+
+    function startRollAnimation() {
+      rolling = true;
+      diceEl.classList.add("rolling");
+      const t = setInterval(() => { diceEl.textContent = FACES[Math.floor(Math.random() * 6)]; }, 70);
+      setTimeout(() => {
+        clearInterval(t);
+        rolling = false;
+        diceEl.classList.remove("rolling");
+        if (state) { showDice(); renderPieces(); updateControls(); }
+      }, 650);
+    }
+
+    function randomDie() {
+      const a = new Uint32Array(1);
+      crypto.getRandomValues(a);
+      return (a[0] % 6) + 1;
+    }
+
+    const rollBtn = document.getElementById("roll-btn");
+    rollBtn.addEventListener("click", async () => {
+      if (busy || !state || state.status !== "playing" || state.turn !== mySide || state.dice != null) return;
+      busy = true;
+      const v = randomDie();
+      try {
+        await updateDoc(ref, {
+          dice: v,
+          lastRoll: v,
+          rolls: increment(1),
+          lastEvent: shortName(mySide === "host" ? state.hostName : state.guestName) + " rolled a " + v
+        });
+      } catch (e) { /* ignore */ }
+      busy = false;
+      if (state) updateControls();
+    });
+
+    // ---------- Pieces ----------
+    function isMyMove() {
+      return state && state.status === "playing" && state.turn === mySide && state.dice != null && !rolling;
+    }
+
+    function renderPieces() {
+      const items = [];
+      ["host", "guest"].forEach((side) => {
+        state.pieces[side].forEach((p, i) => {
+          const pos = pieceXY(side, p, i);
+          items.push({ side, i, x: pos.x, y: pos.y });
+        });
+      });
+      // spread pieces that share a cell
+      const groups = {};
+      items.forEach((it) => {
+        const k = it.x.toFixed(2) + "," + it.y.toFixed(2);
+        (groups[k] = groups[k] || []).push(it);
+      });
+      Object.values(groups).forEach((g) => {
+        if (g.length > 1) g.forEach((it, k) => { it.x += (k - (g.length - 1) / 2) * 0.3; });
+      });
+
+      const myTurn = isMyMove();
+      const movable = myTurn ? movableList(state.pieces[mySide], state.dice) : [];
+      items.forEach((it) => {
+        const el = pieceEls[it.side][it.i];
+        el.style.left = (it.x * U) + "%";
+        el.style.top = (it.y * U) + "%";
+        el.classList.toggle("can", it.side === mySide && movable.includes(it.i));
+      });
+    }
+
+    async function onPieceClick(side, i) {
+      if (busy || side !== mySide || !isMyMove()) return;
+      if (!movableList(state.pieces[mySide], state.dice).includes(i)) return;
+      busy = true;
+      try {
+        await updateDoc(ref, computeMove(state, mySide, i));
+      } catch (e) { /* ignore */ }
+      busy = false;
+      if (state) updateControls();
+    }
+
+    // ---------- Buttons and status ----------
+    const statusEl = document.getElementById("status");
+
+    function updateControls() {
+      const myTurn = state.status === "playing" && state.turn === mySide;
+      rollBtn.disabled = !(myTurn && state.dice == null && !rolling && !busy);
+
+      if (state.dice == null && skipTimer) { clearTimeout(skipTimer); skipTimer = null; }
+
+      let text = state.lastEvent || "";
+      if (state.status === "playing") {
+        if (myTurn && state.dice == null) text = "Your turn. Roll the dice! 🎲";
+        else if (myTurn && state.dice != null) {
+          text = movableList(state.pieces[mySide], state.dice).length ? "Tap a glowing piece to move it." : "No move possible...";
+        } else if (!myTurn && state.dice == null) {
+          text = "Waiting for " + shortName(state.turn === "host" ? state.hostName : state.guestName) + " to roll...";
+        }
+      }
+      statusEl.textContent = text;
+
+      // nothing can move: pass the turn after a short pause
+      if (isMyMove() && movableList(state.pieces[mySide], state.dice).length === 0 && !skipTimer) {
+        skipTimer = setTimeout(async () => {
+          skipTimer = null;
+          if (!state || state.dice == null || state.turn !== mySide) return;
+          try {
+            await updateDoc(ref, {
+              dice: null,
+              turn: otherSide(mySide),
+              lastEvent: shortName(mySide === "host" ? state.hostName : state.guestName) + " rolled a " + state.dice + " and could not move"
+            });
+          } catch (e) { /* ignore */ }
+        }, 1300);
+      }
+    }
+
+    document.getElementById("quit-btn").addEventListener("click", async () => {
+      if (!confirm("End this game for both of you?")) return;
+      try {
+        await updateDoc(ref, { status: "cancelled", lastEvent: shortName(mySide === "host" ? state.hostName : state.guestName) + " ended the game." });
+      } catch (e) { /* ignore */ }
+    });
+
+    document.getElementById("again-btn").addEventListener("click", async () => {
+      try {
+        await updateDoc(ref, {
+          status: "playing",
+          pieces: { host: [-1, -1, -1, -1], guest: [-1, -1, -1, -1] },
+          turn: "host",
+          dice: null,
+          lastRoll: null,
+          rolls: 0,
+          winner: null,
+          lastEvent: "New game!"
+        });
+      } catch (e) { /* ignore */ }
+    });
+  </script>
+</body>
+</html>

@@ -1191,16 +1191,26 @@ body.unlocked #proposal {
 .lx-note { margin-top: 14px; font-size: 14px; opacity: 0.75; }
 
 </style>
+<link rel="stylesheet" href="assets/pushpa.css">
 </head>
-<body>
+<body class="story-page">
  
 <div id="loginGate">
+  <div class="gate-art"><span class="envelope-art" aria-hidden="true">
+        <img class="stationery" src="assets/Stationery.svg" alt="">
+        <img class="envelope-paper" src="assets/EnvelopeBody.svg" alt="">
+        <img class="brass" src="assets/BrassBorder.svg" alt="">
+        <img class="flap" src="assets/EnvelopeFlap.svg" alt="">
+        <img class="seal" src="assets/WaxSeal.svg" alt="">
+      </span></div>
   <div class="login-card">
-    <div class="login-heart">❤️</div>
-    <h2>Made With Love</h2>
-    <p>This little world is just for Pushpa and Sabin 💖</p>
+    <div class="login-heart" aria-hidden="true">♥</div>
+    <p class="p-kicker">SABIN &amp; PUSHPA</p>
+    <h2>Made with love</h2>
+    <p>A little world for the two of us.</p>
 
     <form id="loginForm">
+      <label for="loginUsername">Your name</label>
       <input
         type="text"
         id="loginUsername"
@@ -1209,6 +1219,7 @@ body.unlocked #proposal {
         required
       >
 
+      <label for="loginPassword">Password</label>
       <input
         type="password"
         id="loginPassword"
@@ -1217,7 +1228,7 @@ body.unlocked #proposal {
         required
       >
 
-      <button type="submit">Unlock Our World ❤️</button>
+      <button type="submit">Unlock our world</button>
       <p id="loginError" role="alert"></p>
     </form>
   </div>
@@ -1227,17 +1238,37 @@ body.unlocked #proposal {
 
 <div id="heartField"></div>
 
-<section id="hero">
-  <div class="envelope-wrap" id="envelopeWrap">
-    <div class="envelope">
-      <div class="envelope-body"></div>
-      <div class="envelope-heart">&#10084;</div>
-      <div class="envelope-flap"></div>
-    </div>
+<header class="story-nav">
+  <div class="story-nav-inner">
+    <a class="story-brand" href="#hero">For Pushpa</a>
+    <nav aria-label="Our story">
+      <a href="#letter">Letter</a>
+      <a href="#gallery">Memories</a>
+      <a href="#loveExpress">Love Express</a>
+      <a href="#explore">Play</a>
+    </nav>
+    <button class="p-action secondary" id="musicToggle" type="button" aria-pressed="false">♪ Music</button>
   </div>
-  <p class="hero-hint" id="heroHint">tap the envelope</p>
-  <h1 class="hero-title" id="heroTitle">I have something to tell you, Pushpa.</h1>
-  <div class="scroll-cue" id="scrollCue">&#8595;</div>
+</header>
+
+<section id="hero">
+  <div class="hero-copy">
+    <p class="p-kicker">A LETTER FROM SABIN</p>
+    <h1 class="hero-title" id="heroTitle">I have something to tell you, Pushpa.</h1>
+    <p>A small letter, a few memories, and one question.</p>
+  </div>
+  <button class="envelope-wrap" id="envelopeWrap" type="button" aria-controls="letter" aria-expanded="false">
+    <span class="envelope-panel">
+      <span class="envelope-art" aria-hidden="true">
+        <img class="stationery" src="assets/Stationery.svg" alt="">
+        <img class="envelope-paper" src="assets/EnvelopeBody.svg" alt="">
+        <img class="brass" src="assets/BrassBorder.svg" alt="">
+        <img class="flap" src="assets/EnvelopeFlap.svg" alt="">
+        <img class="seal" src="assets/WaxSeal.svg" alt="">
+      </span>
+    </span>
+    <span class="p-action" id="heroHint">Open the envelope</span>
+  </button>
 </section>
 <section id="letter" class="reveal">
   <span class="letter-nepali">&#2350; &#2340;&#2367;&#2350;&#2368;&#2354;&#2366;&#2312; &#2350;&#2366;&#2351;&#2366; &#2327;&#2352;&#2381;&#2331;&#2369;</span>
@@ -1253,40 +1284,6 @@ body.unlocked #proposal {
   <h2>Us, so far</h2>
   <div class="polaroids" id="polaroids"></div>
 </section>
-<!--Chatting-->
-  <!-- Floating Messenger-style button -->
-<a href="chat.html" class="lx-fab" aria-label="Open our chat">
-  <svg viewBox="0 0 48 48" width="34" height="34">
-    <path fill="#fff" d="M24 4C12.9 4 4 12.3 4 22.6c0 5.8 2.8 10.9 7.3 14.3V44l6.7-3.7c1.9.5 3.9.8 6 .8 11.1 0 20-8.3 20-18.5S35.1 4 24 4z"/>
-    <path fill="#c2185b" d="M10.5 27.8l7.8-12.4 6.2 6.6 11-6.6-7.8 12.4-6.2-6.6z"/>
-  </svg>
-  <span class="lx-badge">1</span>
-</a>
-
-<!-- Chat card -->
-<section class="lx-wrap">
-  <a href="chat.html" class="lx-card">
-    <div class="lx-logo">
-      <svg viewBox="0 0 48 48" width="52" height="52">
-        <path fill="#fff" d="M24 4C12.9 4 4 12.3 4 22.6c0 5.8 2.8 10.9 7.3 14.3V44l6.7-3.7c1.9.5 3.9.8 6 .8 11.1 0 20-8.3 20-18.5S35.1 4 24 4z"/>
-        <path fill="#c2185b" d="M10.5 27.8l7.8-12.4 6.2 6.6 11-6.6-7.8 12.4-6.2-6.6z"/>
-      </svg>
-    </div>
-
-    <div class="lx-info">
-      <div class="lx-title">Messenger</div>
-      <div class="lx-sub">Sabin ❤️ Pushpa · private chat</div>
-      <div class="lx-preview">
-        <span class="lx-dot"></span>
-        <span>Tap to open our chat...</span>
-      </div>
-    </div>
-
-    <div class="lx-go">➤</div>
-  </a>
-  <p class="lx-note">Pushpa, our little chats hold so many feelings ❤️</p>
-</section>
-<!-- LOVE EXPRESS SURPRISE -->
 <section id="loveExpress" class="reveal">
   <h2>💌 Our Love Express</h2>
   <p class="love-express-intro">
@@ -1331,10 +1328,19 @@ body.unlocked #proposal {
 <section id="proposal" class="reveal">
   <h2>So, Pushpa —<br>will you be mine?</h2>
   <div class="btn-row">
-    <button class="yes-btn" id="yesBtn">Yes</button>
-    <button class="no-btn" id="noBtn">No</button>
+    <button class="yes-btn" id="yesBtn" type="button">Yes</button>
+    <button class="no-btn" id="noBtn" type="button">No</button>
   </div>
-  <div id="result">&#10084; She said yes. &#10084;</div>
+  <div id="result" role="status">&#10084; She said yes. &#10084;</div>
+</section>
+
+<section id="explore" aria-labelledby="exploreTitle">
+  <h2 id="exploreTitle">Love Express</h2>
+  <div class="explore-links">
+    <a class="p-action secondary" href="chat.html">Open our chat</a>
+    <a class="p-action secondary" href="game/">Play together</a>
+    <a class="p-action secondary" href="sorry/">Sorry, Pushpa</a>
+  </div>
 </section>
 
 <footer>made with too much heart by Sabin</footer>
@@ -1396,31 +1402,35 @@ for(let i=0;i<HEART_COUNT;i++){
 }
 /* Envelope opens the entire website */
 const wrap = document.getElementById('envelopeWrap');
-const heroTitle = document.getElementById('heroTitle');
 const heroHint = document.getElementById('heroHint');
-const scrollCue = document.getElementById('scrollCue');
 const music = document.getElementById('romanticMusic');
+const musicToggle = document.getElementById('musicToggle');
+const letter = document.getElementById('letter');
 
-wrap.addEventListener('click', async () => {
-  music.volume = 0.35;
-  try {
-    await music.play();
-    console.log('Music is playing!');
-  } catch (error) {
-    console.error('Music failed to play:', error);
-  }
+music.volume = 0.35;
+for (const event of ['play', 'pause']) {
+  music.addEventListener(event, () => {
+    musicToggle.setAttribute('aria-pressed', String(!music.paused));
+  });
+}
+musicToggle.addEventListener('click', () => {
+  if (music.paused) music.play().catch(() => {});
+  else music.pause();
+});
 
-  if (wrap.classList.contains('open')) return;
-
-  wrap.classList.add('open');
-  heroHint.style.opacity = '0';
-
-  setTimeout(() => {
+wrap.addEventListener('click', () => {
+  if (!wrap.classList.contains('open')) {
+    if (!musicToggle.dataset.used && music.paused) music.play().catch(() => {});
+    wrap.classList.add('open');
+    wrap.setAttribute('aria-expanded', 'true');
+    heroHint.textContent = 'Read the letter';
     document.body.classList.add('unlocked');
-    heroTitle.classList.add('show');
-    scrollCue.classList.add('show');
-    document.getElementById('letter').classList.add('show');
-  }, 700);
+    letter.classList.add('show');
+  }
+  letter.scrollIntoView({ block: 'start' });
+});
+musicToggle.addEventListener('click', () => {
+  musicToggle.dataset.used = 'true';
 });
 // build polaroids with graceful fallback if photo file is missing
 const polaroidWrap = document.getElementById('polaroids');
@@ -1506,23 +1516,13 @@ revealEls.forEach(el => io.observe(el));
 const yesBtn = document.getElementById('yesBtn');
 const noBtn = document.getElementById('noBtn');
 const result = document.getElementById('result');
-const btnRow = document.querySelector('.btn-row');
-let dodges = 0;
-
-function dodgeNo(){
-  dodges++;
-  yesBtn.classList.add('yes-grown');
-  const maxX = btnRow.clientWidth * 0.32;
-  const maxY = 24;
-  const x = (Math.random()*2-1) * maxX;
-  const y = (Math.random()*2-1) * maxY;
-  noBtn.style.transform = 'translate(' + x + 'px,' + y + 'px)';
-  if(dodges > 3){ noBtn.textContent = 'please?'; }
-}
-noBtn.addEventListener('mouseenter', dodgeNo);
-noBtn.addEventListener('click', (e) => { e.preventDefault(); dodgeNo(); });
+noBtn.addEventListener('click', () => {
+  result.textContent = 'Thank you for telling me.';
+  result.classList.add('show');
+});
 
 yesBtn.addEventListener('click', () => {
+  result.textContent = '♥ She said yes. ♥';
   result.classList.add('show');
   burstHearts();
 });

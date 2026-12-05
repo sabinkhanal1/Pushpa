@@ -21,7 +21,7 @@ const app = await waitForApp();
 const auth = getAuth(app);
 const db = getFirestore(app);
 
-const ICE_SERVERS = [
+const METERED_ICE_SERVERS = [
   { urls: ["stun:stun.l.google.com:19302", "stun:stun1.l.google.com:19302"] },
   { urls: "stun:stun.relay.metered.ca:80" },
   { urls: "turn:global.relay.metered.ca:80", username: "e322df57e9b5e6a704da9152", credential: "YiqRQb67YkLS8VM+" },
@@ -29,6 +29,29 @@ const ICE_SERVERS = [
   { urls: "turn:global.relay.metered.ca:443", username: "e322df57e9b5e6a704da9152", credential: "YiqRQb67YkLS8VM+" },
   { urls: "turns:global.relay.metered.ca:443?transport=tcp", username: "e322df57e9b5e6a704da9152", credential: "YiqRQb67YkLS8VM+" }
 ];
+
+const relayTest = new URLSearchParams(location.search).get("relay") === "cloudflare";
+const TURN_ENDPOINT = "https://love-express-turn.sabinkhanal809.workers.dev/ice";
+
+async function loadIceServers() {
+  if (!relayTest) return METERED_ICE_SERVERS;
+  const token = await auth.currentUser?.getIdToken();
+  if (!token) throw new Error("Sign in before starting a call.");
+  const response = await fetch(TURN_ENDPOINT, {
+    method: "POST",
+    headers: { Authorization: "Bearer " + token },
+    signal: AbortSignal.timeout(15000)
+  });
+  if (!response.ok) throw new Error("Call relay unavailable (" + response.status + ").");
+  const { iceServers } = await response.json();
+  if (!iceServers?.some(server => [].concat(server.urls).some(url => /^turns?:/.test(url)))) {
+    throw new Error("Call relay configuration missing TURN.");
+  }
+  return [
+    { urls: ["stun:stun.l.google.com:19302", "stun:stun1.l.google.com:19302"] },
+    ...iceServers
+  ];
+}
 
 const RING_MS = 120000;          // a call rings for up to 2 minutes
 const INVITE_MS = 180000;        // a Ludo invitation stays open for 3 minutes
@@ -273,7 +296,7 @@ function formatSecs(s) {
   const m = Math.floor(s / 60);
   return m + ":" + String(s % 60).padStart(2, "0");
 }
-function setCallStatus(text) { callStatus.textContent = text; }
+function setCallStatus(text) { callStatus.textContent = relayTest ? "Cloudflare relay test · " + text : text; }
 
 async function getMedia(mode) {
   const wantsVideo = mode === "video";
@@ -359,8 +382,8 @@ function showOverlay(mode, status) {
   setCallButtonsDisabled(true);
 }
 
-function createPeer() {
-  pc = new RTCPeerConnection({ iceServers: ICE_SERVERS });
+function createPeer(iceServers) {
+  pc = new RTCPeerConnection({ iceServers, iceTransportPolicy: relayTest ? "relay" : "all" });
   pendingRemote = [];
   connectedAt = 0;
 
@@ -447,7 +470,7 @@ async function startCall(mode) {
   }
 
   try {
-    createPeer();
+    createPeer(await loadIceServers());
     showOverlay(mode, "Calling...");
 
     const offer = await pc.createOffer();
@@ -596,7 +619,7 @@ async function acceptCall(id, data) {
   }
 
   try {
-    createPeer();
+    createPeer(await loadIceServers());
     showOverlay(data.mode, "Connecting...");
 
     await pc.setRemoteDescription(new RTCSessionDescription(data.offer));

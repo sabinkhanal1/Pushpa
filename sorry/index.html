@@ -129,7 +129,7 @@ p{font-size:1.15rem;line-height:1.5;max-width:30ch}
   <div id="reply" class="hide"><h2 id="rt"></h2><p id="rp" style="margin:12px auto 0"></p></div>
 </section>
 
-<audio id="aud" loop preload="none" src="/sorry/lacorediamond-lacore-diamond-next-to-you-322842.mp3"></audio>
+<audio id="aud" loop preload="none" src="/assets/audio/apology-background.mp3"></audio>
 
 <script>
 /* ===== EDIT THESE ===== */
@@ -146,15 +146,14 @@ const DOLLS = [
   ["🦊","Can we start again, softly?"]
 ];
 // Put your photos in a "photos" folder next to this file.
-// Photo names are looked up in the sorry folder first (same folder as this file),
-// then on the main site (root). Just write the file name. Use a full path starting with "/" to force one place.
+// Keep apology-page photos in the shared assets folder.
 const PHOTOS = [
-  {src:"31aaed01-7a09-451c-afdd-1c51a7cacda4.jpeg",cap:"You, my favourite person",tag:"For you"},
-  {src:"936a08d6-ffbc-4aea-9d12-0dd1c1e4539f.jpeg",cap:"This smile fixes my whole day",tag:"For you"},
-  {src:"ChatGPT Image Aug 29, 2026, 09_45_44 PM.png",cap:"I’m lucky I know you",tag:"For you"},
-  {src:"Festive Portrait in the Nepalese Hills.png",cap:"Us, happy",tag:"For us"},
-  {src:"ChatGPT Image Aug 30, 2026, 05_38_37 PM.png",cap:"I want more of these days",tag:"For us"},
-  {src:"att._FVGr0-yJvnxyQzTD8Qu6sZre6sR6Hk34A0_kAXTP_w.jpg.jpeg",cap:"Us, always",tag:"For us"}
+  {src:"/assets/images/portrait-flower-hair.jpeg",cap:"You, my favourite person",tag:"For you"},
+  {src:"/assets/images/portrait-maroon-smile.jpeg",cap:"This smile fixes my whole day",tag:"For you"},
+  {src:"/assets/images/portrait-red-outfit.png",cap:"I’m lucky I know you",tag:"For you"},
+  {src:"/assets/images/couple-festive-hills.png",cap:"Us, happy",tag:"For us"},
+  {src:"/assets/images/couple-sunset-memory.png",cap:"I want more of these days",tag:"For us"},
+  {src:"/assets/images/couple-rainy-day.jpeg",cap:"Us, always",tag:"For us"}
 ];
 /* ====================== */
 const $=s=>document.querySelector(s);

@@ -79,8 +79,24 @@
       font-size: 56px; line-height: 72px; text-align: center; box-shadow: 0 4px 14px rgba(0,0,0,0.4);
     }
     #dice.used { opacity: 0.55; }
-    #dice.rolling { animation: shake 0.25s infinite; }
-    @keyframes shake { 0% { transform: rotate(-8deg); } 50% { transform: rotate(8deg); } 100% { transform: rotate(-8deg); } }
+    #board-wrap { position: relative; }
+    #board-die {
+      position: absolute; z-index: 8; left: 76%; top: 47%;
+      display: grid; place-items: center; width: clamp(42px, 12%, 66px); aspect-ratio: 1;
+      color: #281620; background: linear-gradient(145deg, #fff, #eedfe5);
+      border: 1px solid #fff; border-radius: 20%; font: 700 clamp(29px, 7vw, 46px)/1 system-ui;
+      box-shadow: 0 8px 0 #af8c9f, 0 12px 20px #0007;
+      transform: translate(-50%, -50%); pointer-events: none;
+    }
+    #end .card { animation: result-in .45s cubic-bezier(.15,.75,.3,1.3) both; }
+    #end[data-result="win"] .big { text-shadow: 0 0 24px #ffc94d; animation: victory .75s ease-out both; }
+    #end[data-result="loss"] .big { animation: consolation .65s ease-out both; }
+    @keyframes victory { 40% { transform: translateY(-12px) scale(1.3) rotate(-12deg); } 75% { transform: scale(1.1) rotate(7deg); } }
+    @keyframes consolation { 50% { transform: scale(1.14); } }
+    @keyframes result-in { from { opacity: 0; transform: translateY(18px) scale(.85); } }
+    @media (prefers-reduced-motion: reduce) {
+      .piece, #end .card, #end[data-result] .big { transition: none; animation: none; }
+    }
     #roll-btn {
       padding: 14px 26px; border: none; border-radius: 28px; font-size: 18px; font-weight: 700; cursor: pointer; color: #fff;
       background: linear-gradient(135deg, #ff4d8d, #c2185b);
@@ -106,7 +122,7 @@
   <header>
     <a class="pill" href="chat.html">← Chat</a>
     <h1>🎲 Ludo</h1>
-    <span style="width:70px"></span>
+    <button class="pill" id="sound-btn" type="button" aria-pressed="true">Sound on</button>
   </header>
 
   <div id="msgbox"><p id="msgtext">Loading...</p><div class="btns" id="msgbtns"></div></div>
@@ -116,12 +132,12 @@
       <div class="pl" id="pl-host"><span class="dot" style="background:#e53935"></span><span class="n" id="n-host"></span></div>
       <div class="pl" id="pl-guest"><span class="dot" style="background:#fbc02d"></span><span class="n" id="n-guest"></span></div>
     </div>
-    <div id="board-wrap"><div id="board"></div></div>
+    <div id="board-wrap"><div id="board"></div><div id="board-die" aria-hidden="true" hidden></div></div>
     <div class="dice-row">
       <div id="dice">🎲</div>
       <button id="roll-btn" type="button">Roll</button>
     </div>
-    <div id="status"></div>
+    <div id="status" role="status"></div>
     <div class="controls"><button id="quit-btn" class="pill danger" type="button">End game</button></div>
   </div>
 
@@ -137,6 +153,7 @@
   </div>
 
   <script type="module">
+    import { animateRoll, animateToken, hideBoardDie, playEffect, unlockSound } from "./ludo-effects.js?v=1";
     import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
     import { getAuth, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
     import {
@@ -340,6 +357,7 @@
     let state = null, mySide = null, unsub = null;
     let busy = false, skipTimer = null, inviteTimer = null;
     let rolling = false, lastRollsSeen = null;
+    let lastPieces = null, resultShown = false, resultTimer;
 
     onAuthStateChanged(auth, async (user) => {
       if (!user) {
@@ -417,21 +435,33 @@
       document.getElementById("pl-guest").classList.toggle("active", state.status === "playing" && state.turn === "guest");
 
       // dice animation when a new roll arrives
-      if (lastRollsSeen !== null && state.rolls > lastRollsSeen && state.dice != null) startRollAnimation();
+      if (lastRollsSeen !== null && state.rolls > lastRollsSeen && state.dice != null) startRollAnimation(state.dice);
       lastRollsSeen = state.rolls;
 
       showDice();
       renderPieces();
+      showTokenEffects();
       updateControls();
 
       if (state.status === "finished") {
-        endEl.hidden = false;
         const iWon = state.winner === mySide;
+        if (!resultShown) {
+          resultShown = true;
+          endEl.dataset.result = iWon ? "win" : "loss";
+          const delay = 550;
+          resultTimer = setTimeout(() => {
+            if (state?.status !== "finished") return;
+            endEl.hidden = false;
+            playEffect(iWon ? "win" : "loss");
+          }, delay);
+        }
         document.getElementById("end-icon").textContent = iWon ? "🎉" : "💖";
         document.getElementById("end-title").textContent = iWon
           ? "You won!"
           : shortName(state.winner === "host" ? state.hostName : state.guestName) + " won this time";
       } else {
+        clearTimeout(resultTimer);
+        resultShown = false;
         endEl.hidden = true;
       }
     }
@@ -458,16 +488,32 @@
       diceEl.classList.toggle("used", state.dice == null && !!state.lastRoll);
     }
 
-    function startRollAnimation() {
+    function startRollAnimation(value) {
       rolling = true;
-      diceEl.classList.add("rolling");
-      const t = setInterval(() => { diceEl.textContent = FACES[Math.floor(Math.random() * 6)]; }, 70);
+      const duration = animateRoll(FACES[value - 1], FACES);
       setTimeout(() => {
-        clearInterval(t);
         rolling = false;
-        diceEl.classList.remove("rolling");
-        if (state) { showDice(); renderPieces(); updateControls(); }
-      }, 650);
+        if (state?.status === "playing") { showDice(); renderPieces(); updateControls(); }
+      }, duration);
+      setTimeout(hideBoardDie, duration + 180);
+    }
+
+    function showTokenEffects() {
+      const current = state.pieces;
+      if (lastPieces) {
+        const events = [];
+        for (const side of ["host", "guest"]) {
+          current[side].forEach((value, i) => {
+            if (value === lastPieces[side][i]) return;
+            const kind = value === -1 ? "capture" : value === 56 ? "home" : "move";
+            animateToken(pieceEls[side][i], kind);
+            events.push(kind);
+          });
+        }
+        const effect = ["capture", "home", "move"].find(kind => events.includes(kind));
+        if (effect) playEffect(effect);
+      }
+      lastPieces = current;
     }
 
     function randomDie() {
@@ -478,7 +524,8 @@
 
     const rollBtn = document.getElementById("roll-btn");
     rollBtn.addEventListener("click", async () => {
-      if (busy || !state || state.status !== "playing" || state.turn !== mySide || state.dice != null) return;
+      unlockSound();
+      if (busy || rolling || !state || state.status !== "playing" || state.turn !== mySide || state.dice != null) return;
       busy = true;
       const v = randomDie();
       try {

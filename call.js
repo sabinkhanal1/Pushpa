@@ -48,14 +48,15 @@ style.textContent = `
     position: fixed; inset: 0; z-index: 3000; background: #12060d; color: #fff;
     display: flex; flex-direction: column; align-items: center; justify-content: center;
   }
-  #call-overlay[hidden], #incoming[hidden], #invite[hidden], #call-toast[hidden] { display: none; }
-  #remote-video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; background: #12060d; }
+  #call-quality[hidden], #resume-call-media[hidden], #call-overlay[hidden], #incoming[hidden], #invite[hidden], #call-toast[hidden] { display: none; }
+  #remote-video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; background: #12060d; }
   #call-overlay.audio-mode #remote-video {
     opacity: 0; width: 2px; height: 2px; right: 0; bottom: 0; left: auto; top: auto; inset: auto;
   }
   #local-video {
-    position: absolute; right: 14px; bottom: 120px; width: 110px; height: 150px;
-    object-fit: cover; border-radius: 14px; border: 2px solid rgba(255,255,255,0.6);
+    position: absolute; right: max(14px, env(safe-area-inset-right)); bottom: max(94px, calc(env(safe-area-inset-bottom) + 77px));
+    width: clamp(94px, 23vw, 224px); height: auto; max-height: 28%;
+    object-fit: contain; border-radius: 14px; border: 2px solid rgba(255,255,255,0.6);
     background: #000; transform: scaleX(-1); z-index: 2;
   }
   #call-overlay.audio-mode #local-video { display: none; }
@@ -65,17 +66,32 @@ style.textContent = `
   @keyframes callbeat { 0%,100% { transform: scale(1); } 50% { transform: scale(1.18); } }
   #call-title { font-size: 22px; font-weight: 600; margin-top: 10px; }
   #call-status {
-    position: absolute; top: 22px; left: 0; right: 0; text-align: center; z-index: 3;
+    position: absolute; top: max(14px, env(safe-area-inset-top)); left: 0; right: 0; text-align: center; z-index: 3;
     font-size: 17px; font-weight: 600; text-shadow: 0 1px 6px rgba(0,0,0,0.7);
   }
   #call-controls {
-    position: absolute; bottom: 30px; left: 0; right: 0; z-index: 3;
+    position: absolute; bottom: max(12px, env(safe-area-inset-bottom)); left: 0; right: 0; z-index: 3;
     display: flex; justify-content: center; gap: 22px;
   }
   .ctl {
-    width: 62px; height: 62px; border-radius: 50%; border: none; cursor: pointer;
+    width: clamp(44px, 12vmin, 62px); height: clamp(44px, 12vmin, 62px); border-radius: 50%; border: none; cursor: pointer;
     font-size: 24px; color: #fff; background: rgba(255,255,255,0.22);
     backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
+  }
+  #call-quality {
+    position: absolute; z-index: 3; left: max(12px, env(safe-area-inset-left));
+    top: max(12px, env(safe-area-inset-top)); background: #000a; border-radius: 16px;
+    padding: 5px 9px; font-size: 12px; font-variant-numeric: tabular-nums;
+  }
+  #resume-call-media {
+    position: absolute; z-index: 3; padding: 12px 18px; border: 0; border-radius: 12px;
+    background: #fff; color: #381124; font: inherit; cursor: pointer;
+  }
+  @media (orientation: landscape) and (max-height: 500px) {
+    #call-controls { left: auto; right: max(12px, env(safe-area-inset-right)); flex-direction: column; bottom: 50%; transform: translateY(50%); gap: 9px; }
+    #remote-video { width: calc(100% - max(70px, env(safe-area-inset-right) + 60px)); }
+    #local-video { right: max(76px, calc(env(safe-area-inset-right) + 64px)); bottom: max(10px, env(safe-area-inset-bottom)); }
+    #call-heart { font-size: 56px; }
   }
   .ctl.off { background: rgba(255,255,255,0.9); color: #333; }
   .ctl.hang { background: #e53935; }
@@ -116,6 +132,8 @@ root.innerHTML = `
     <video id="remote-video" autoplay playsinline></video>
     <video id="local-video" autoplay playsinline muted></video>
     <div id="call-status"></div>
+    <div id="call-quality" hidden></div>
+    <button id="resume-call-media" type="button" hidden>Resume call playback</button>
     <div id="call-center"><div id="call-heart">💖</div><div id="call-title">Voice call</div></div>
     <div id="call-controls">
       <button id="btn-mute" class="ctl" aria-label="Mute microphone">🎤</button>
@@ -154,6 +172,8 @@ const overlay = document.getElementById("call-overlay");
 const remoteVideo = document.getElementById("remote-video");
 const localVideo = document.getElementById("local-video");
 const callStatus = document.getElementById("call-status");
+const callQuality = document.getElementById("call-quality");
+const resumeMedia = document.getElementById("resume-call-media");
 const callTitle = document.getElementById("call-title");
 const btnMute = document.getElementById("btn-mute");
 const btnCam = document.getElementById("btn-cam");
@@ -256,11 +276,61 @@ function formatSecs(s) {
 function setCallStatus(text) { callStatus.textContent = text; }
 
 async function getMedia(mode) {
+  const wantsVideo = mode === "video";
+  const portrait = matchMedia("(orientation: portrait) and (pointer: coarse)").matches;
   localStream = await navigator.mediaDevices.getUserMedia({
-    audio: { echoCancellation: true, noiseSuppression: true },
-    video: mode === "video" ? { facingMode: "user", width: { ideal: 1280 }, height: { ideal: 720 } } : false
+    audio: {
+      echoCancellation: { ideal: true },
+      noiseSuppression: { ideal: true },
+      autoGainControl: { ideal: true },
+      channelCount: { ideal: 1 }
+    },
+    video: wantsVideo ? {
+      facingMode: { ideal: "user" },
+      width: { ideal: portrait ? 1080 : 1920 },
+      height: { ideal: portrait ? 1920 : 1080 },
+      frameRate: { ideal: 30 },
+      resizeMode: { ideal: "none" }
+    } : false
   });
-  localVideo.srcObject = localStream;
+  const camera = localStream.getVideoTracks()[0];
+  if (camera && "contentHint" in camera) camera.contentHint = "detail";
+  localVideo.srcObject = wantsVideo ? localStream : null;
+}
+
+function updateRemoteQuality() {
+  const width = remoteVideo.videoWidth;
+  const height = remoteVideo.videoHeight;
+  const visible = !overlay.hidden && !overlay.classList.contains("audio-mode") && width && height;
+  callQuality.hidden = !visible;
+  callQuality.textContent = visible ? width + " × " + height : "";
+}
+remoteVideo.addEventListener("resize", updateRemoteQuality);
+
+async function playRemoteMedia() {
+  const stream = remoteVideo.srcObject;
+  try {
+    await remoteVideo.play();
+    if (remoteVideo.srcObject === stream) resumeMedia.hidden = true;
+  } catch (error) {
+    if (error.name === "NotAllowedError" && remoteVideo.srcObject === stream && !overlay.hidden) {
+      resumeMedia.hidden = false;
+    }
+  }
+}
+resumeMedia.addEventListener("click", playRemoteMedia);
+
+async function preferCameraResolution(peer) {
+  const sender = peer.getSenders().find(({ track }) => track?.kind === "video");
+  if (!sender || !sender.setParameters) return;
+  const parameters = sender.getParameters();
+  if (!parameters.encodings?.length) return;
+  parameters.degradationPreference = "maintain-resolution";
+  try {
+    await sender.setParameters(parameters);
+  } catch {
+    // Older engines may reject this hint. The negotiated defaults still work.
+  }
 }
 
 function mediaErrorText(err) {
@@ -279,10 +349,13 @@ function showOverlay(mode, status) {
   btnCam.style.display = mode === "video" ? "" : "none";
   btnMute.textContent = "🎤";
   btnMute.classList.remove("off");
+  btnMute.setAttribute("aria-label", "Mute microphone");
   btnCam.textContent = "📷";
   btnCam.classList.remove("off");
+  btnCam.setAttribute("aria-label", "Turn camera off");
   setCallStatus(status);
   overlay.hidden = false;
+  updateRemoteQuality();
   setCallButtonsDisabled(true);
 }
 
@@ -294,8 +367,14 @@ function createPeer() {
   localStream.getTracks().forEach((t) => pc.addTrack(t, localStream));
 
   pc.ontrack = (e) => {
-    remoteVideo.srcObject = e.streams[0];
-    remoteVideo.play().catch(() => {});
+    if (e.streams[0]) {
+      remoteVideo.srcObject = e.streams[0];
+    } else {
+      const stream = remoteVideo.srcObject || new MediaStream();
+      if (!stream.getTracks().includes(e.track)) stream.addTrack(e.track);
+      remoteVideo.srcObject = stream;
+    }
+    void playRemoteMedia();
   };
 
   pc.onicecandidate = (e) => {
@@ -306,6 +385,7 @@ function createPeer() {
     if (!pc) return;
     const s = pc.connectionState;
     if (s === "connected") {
+      void preferCameraResolution(pc);
       clearTimeout(ringTimeout);
       if (!connectedAt) connectedAt = Date.now();
       clearInterval(timerInterval);
@@ -314,6 +394,7 @@ function createPeer() {
       }, 500);
       setCallStatus("0:00");
     } else if (s === "disconnected") {
+      clearInterval(timerInterval);
       setCallStatus("Reconnecting...");
     } else if (s === "failed") {
       endCall(true, "Could not connect. Your network may be blocking direct calls.");
@@ -567,6 +648,8 @@ function endCall(updateRemote, message, hint) {
   localQueue = [];
   pendingRemote = [];
   overlay.hidden = true;
+  resumeMedia.hidden = true;
+  updateRemoteQuality();
   setCallButtonsDisabled(false);
   if (message) showToast(message);
 }
@@ -580,6 +663,7 @@ btnMute.addEventListener("click", () => {
   track.enabled = !track.enabled;
   btnMute.textContent = track.enabled ? "🎤" : "🔇";
   btnMute.classList.toggle("off", !track.enabled);
+  btnMute.setAttribute("aria-label", track.enabled ? "Mute microphone" : "Unmute microphone");
 });
 
 btnCam.addEventListener("click", () => {
@@ -589,6 +673,7 @@ btnCam.addEventListener("click", () => {
   track.enabled = !track.enabled;
   btnCam.textContent = track.enabled ? "📷" : "🚫";
   btnCam.classList.toggle("off", !track.enabled);
+  btnCam.setAttribute("aria-label", track.enabled ? "Turn camera off" : "Turn camera on");
 });
 
 // closing the tab ends the call for the other person too

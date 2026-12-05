@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>Chatting</title>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -250,6 +250,13 @@
       cursor: zoom-out;
     }
     #lightbox img { max-width: 96vw; max-height: 92vh; border-radius: 10px; }
+    @media (max-width: 470px) {
+      #chat-box header { gap: 6px; padding-inline: 9px; }
+      #chat-box header .tag { font-size: 11px; }
+      #chat-box .hdr-actions { gap: 4px; }
+      #chat-box .hdr-call-btn { width: 30px; height: 34px; padding: 0; }
+      #chat-box #logout-btn { padding: 6px 7px; font-size: 11px; }
+    }
   </style>
 </head>
 <body>
@@ -305,7 +312,7 @@
   </script>
 
     <script type="module" src="chat.js?v=15"></script>
-  <script type="module" src="call.js?v=17"></script>
+  <script type="module" src="call.js?v=18"></script>
 </body>
 </html>
 </body>

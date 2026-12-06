@@ -1,383 +1,242 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="robots" content="noindex, nofollow">
-  <meta name="theme-color" content="#28182e">
-  <meta name="description" content="A quiet apology, with no expectation of a reply.">
-  <title>A quiet apology</title>
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Arimo:wght@400;700&family=Cormorant+Garamond:ital,wght@0,500;0,600;1,500&display=swap" rel="stylesheet">
-  <style>
-    :root {
-      color-scheme: light;
-      --plum: #28182e;
-      --plum-soft: #43253f;
-      --ink: #261a2a;
-      --cream: #fbf6ed;
-      --paper: #fffdf8;
-      --rose: #bd536d;
-      --gold: #c99f5c;
-      --muted: #786c77;
-    }
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#2a0f3a">
+<title>Sorry, Pushpa 🧸</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@500;700;800&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#2a0f3a;--bg2:#531a5c;--ink:#ffe6ec;--rose:#ff5c8a;--butter:#ffe08a;--card:#fff3f6;--cardink:#3b1245}
+*{box-sizing:border-box;margin:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%}
+body{font-family:"Baloo 2","Noto Sans Devanagari",system-ui,sans-serif;color:var(--ink);background:radial-gradient(120% 90% at 50% 0%,var(--bg2),var(--bg));overflow:hidden;padding:env(safe-area-inset-top,0) env(safe-area-inset-right,0) env(safe-area-inset-bottom,0) env(safe-area-inset-left,0)}
+.scene{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;padding:64px 24px 40px;text-align:center;opacity:0;pointer-events:none;transform:translateY(24px) scale(.97);transition:opacity .6s,transform .6s}
+.scene.on{opacity:1;pointer-events:auto;transform:none}
+h1{font-size:clamp(2.6rem,13vw,4.4rem);font-weight:800;line-height:1}
+h2{font-size:clamp(1.6rem,7vw,2.2rem);font-weight:800;line-height:1.1}
+p{font-size:1.15rem;line-height:1.5;max-width:30ch}
+.btn{font:inherit;font-weight:700;font-size:1.1rem;border:0;border-radius:999px;padding:13px 30px;background:var(--rose);color:#fff;cursor:pointer;box-shadow:0 6px 0 #b8325a;transition:transform .12s,box-shadow .12s}
+.btn:active{transform:translateY(4px);box-shadow:0 2px 0 #b8325a}
+.btn.alt{background:transparent;color:var(--ink);box-shadow:inset 0 0 0 2px var(--ink)}
+.btn.alt:active{transform:scale(.97)}
+.row{display:flex;flex-direction:column;gap:12px;align-items:center}
+#dots{position:fixed;top:calc(18px + env(safe-area-inset-top,0));left:0;right:0;display:flex;justify-content:center;gap:8px;z-index:5}
+#dots i{width:9px;height:9px;border-radius:50%;background:#ffffff40;transition:.3s}
+#dots i.on{background:var(--butter);transform:scale(1.35)}
+#mus{position:fixed;top:calc(8px + env(safe-area-inset-top,0));right:12px;z-index:6;background:#ffffff1f;border:0;color:var(--ink);font-size:1.2rem;width:40px;height:40px;border-radius:50%;cursor:pointer}
 
-    * { box-sizing: border-box; }
+/* scene 0: swinging sign */
+.hold{position:relative;height:250px;width:240px}
+.hold .bear{font-size:7rem;position:absolute;top:0;left:50%;transform:translateX(-50%);animation:bob 2.4s ease-in-out infinite}
+.sign{position:absolute;top:118px;left:50%;width:190px;margin-left:-95px;transform-origin:50% -10px;animation:swing 2.8s ease-in-out infinite;background:var(--butter);color:var(--cardink);font-weight:800;font-size:2.3rem;padding:8px 0 10px;border-radius:14px;box-shadow:0 10px 24px #0005}
+.sign::before,.sign::after{content:"";position:absolute;top:-34px;width:3px;height:36px;background:var(--butter)}
+.sign::before{left:36px;transform:rotate(14deg)}.sign::after{right:36px;transform:rotate(-14deg)}
+@keyframes swing{0%,100%{transform:rotate(-7deg)}50%{transform:rotate(7deg)}}
+@keyframes bob{0%,100%{transform:translateX(-50%) translateY(0)}50%{transform:translateX(-50%) translateY(-8px)}}
+.np{font-size:1.5rem;opacity:.9}
 
-    html, body { min-height: 100%; }
+/* letter */
+.letter{background:var(--card);color:var(--cardink);border-radius:18px;padding:24px 22px;max-width:340px;text-align:left;box-shadow:0 14px 34px #0006;transform:rotate(-1.2deg)}
+.letter p{max-width:none;font-size:1.08rem;margin-bottom:10px}
+.letter .sig{font-weight:800;text-align:right;margin:0}
 
-    body {
-      margin: 0;
-      min-height: 100vh;
-      min-height: 100svh;
-      overflow-x: hidden;
-      background: var(--plum);
-      color: var(--ink);
-      font-family: "Arimo", system-ui, sans-serif;
-      -webkit-font-smoothing: antialiased;
-    }
+/* dolls */
+.stage{display:flex;flex-direction:column;align-items:center;gap:14px;min-height:300px;justify-content:center;width:100%}
+.doll{font-size:7.5rem;line-height:1}
+.bubble{position:relative;background:var(--card);color:var(--cardink);font-weight:700;font-size:1.25rem;padding:14px 20px;border-radius:20px;max-width:290px}
+.bubble::before{content:"";position:absolute;top:-10px;left:50%;margin-left:-10px;border:10px solid transparent;border-top:0;border-bottom-color:var(--card)}
+.stage.in .doll{animation:dollIn .6s cubic-bezier(.2,1.5,.4,1)}
+.stage.in .bubble{animation:bubIn .5s .15s both}
+@keyframes dollIn{from{transform:translateX(120%) rotate(25deg);opacity:0}to{transform:none;opacity:1}}
+@keyframes bubIn{from{transform:scale(.6);opacity:0}to{transform:none;opacity:1}}
 
-    button { font: inherit; }
+/* photos */
+.pol{background:#fff;padding:12px 12px 10px;border-radius:6px;box-shadow:0 14px 34px #0007;width:min(78vw,300px);color:var(--cardink)}
+.pol .im{aspect-ratio:1;background:#f4d6de;display:flex;align-items:center;justify-content:center;font-size:4rem;overflow:hidden}
+.pol img{width:100%;height:100%;object-fit:cover;display:block}
+.pol .cap{font-weight:700;padding-top:10px;font-size:1.05rem;min-height:2.4em}
+.pol.in{animation:polIn .7s cubic-bezier(.2,1.2,.4,1)}
+@keyframes polIn{from{transform:translateY(60px) rotate(var(--r,6deg)) scale(.85);opacity:0}to{transform:rotate(var(--r2,-2deg));opacity:1}}
+.tag{font-weight:800;color:var(--butter);font-size:1.3rem;min-height:1.6em}
 
-    .scene {
-      position: fixed;
-      inset: 0 auto 0 50%;
-      display: flex;
-      width: min(100%, 520px);
-      min-height: 100vh;
-      min-height: 100svh;
-      flex-direction: column;
-      align-items: center;
-      justify-content: center;
-      gap: 18px;
-      overflow-y: auto;
-      padding: max(28px, env(safe-area-inset-top)) 28px max(32px, env(safe-area-inset-bottom));
-      text-align: center;
-      opacity: 0;
-      pointer-events: none;
-      transform: translate(-50%, 18px);
-      transition: opacity .45s ease, transform .45s ease;
-      scrollbar-width: none;
-    }
-
-    .scene::-webkit-scrollbar { display: none; }
-
-    .scene[hidden] { display: none; }
-
-    .scene.on {
-      opacity: 1;
-      pointer-events: auto;
-      transform: translate(-50%, 0);
-    }
-
-    .scene--cover {
-      color: var(--cream);
-      background:
-        radial-gradient(ellipse at 50% 30%, #482b49 0, transparent 53%),
-        linear-gradient(160deg, #28182e, #211525);
-    }
-
-    .scene--letter { background: var(--cream); }
-
-    .scene--closing {
-      background:
-        radial-gradient(circle at 50% 32%, #f0dfd6 0, transparent 34%),
-        #f4e9e1;
-    }
-
-    .progress {
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      gap: 10px;
-      margin-bottom: 4px;
-      color: #c6b8c5;
-      font-size: .72rem;
-      letter-spacing: .12em;
-    }
-
-    .progress strong { color: var(--gold); }
-
-    .scene--letter .progress strong,
-    .scene--closing .progress strong { color: var(--rose); }
-
-    .seal {
-      display: grid;
-      width: 138px;
-      aspect-ratio: 1;
-      place-items: center;
-      border: 1px solid var(--gold);
-      border-radius: 50%;
-      background: radial-gradient(circle, #43253f 0 68%, #37213b 69%);
-      color: var(--gold);
-      font-family: "Cormorant Garamond", Georgia, serif;
-      font-size: 2rem;
-      box-shadow: 0 0 0 8px #c99f5c12, 0 18px 50px #100b182e;
-    }
-
-    .eyebrow {
-      margin: 2px 0 0;
-      color: #d8c8d4;
-      font-size: .66rem;
-      font-weight: 700;
-      letter-spacing: .16em;
-      line-height: 1.5;
-      text-transform: uppercase;
-    }
-
-    h1, h2, p { margin: 0; }
-
-    h1, h2, .signature, .signoff {
-      font-family: "Cormorant Garamond", Georgia, serif;
-      font-weight: 500;
-    }
-
-    h1 {
-      color: var(--cream);
-      font-size: clamp(3.4rem, 15vw, 4.5rem);
-      line-height: .96;
-    }
-
-    .cover-copy {
-      max-width: 20ch;
-      color: #e5dbe4;
-      font-size: 1.08rem;
-      line-height: 1.5;
-    }
-
-    .nepali {
-      color: var(--gold);
-      font-size: 1.05rem;
-      line-height: 1.5;
-    }
-
-    .button {
-      display: inline-flex;
-      min-height: 50px;
-      align-items: center;
-      justify-content: center;
-      gap: 10px;
-      border: 0;
-      border-radius: 999px;
-      padding: 0 25px;
-      background: var(--rose);
-      color: #fff;
-      font-size: .95rem;
-      font-weight: 700;
-      text-decoration: none;
-      cursor: pointer;
-      box-shadow: 0 8px 20px #bd536d35;
-      transition: transform .18s ease, box-shadow .18s ease;
-      -webkit-tap-highlight-color: transparent;
-    }
-
-    .button:hover { transform: translateY(-2px); box-shadow: 0 11px 24px #bd536d45; }
-    .button:active { transform: translateY(0); }
-    .button:focus-visible { outline: 3px solid var(--gold); outline-offset: 4px; }
-
-    .no-reply {
-      color: #c6b8c5;
-      font-size: .8rem;
-      line-height: 1.5;
-    }
-
-    .scene--letter .progress { color: var(--muted); }
-
-    .letter-intro {
-      color: var(--rose);
-      font-family: "Cormorant Garamond", Georgia, serif;
-      font-size: 1.3rem;
-      font-style: italic;
-    }
-
-    .letter-card {
-      width: min(100%, 350px);
-      border: 1px solid #e8dece;
-      border-radius: 18px;
-      padding: 24px 22px;
-      background:
-        linear-gradient(135deg, #fffdf8 0 96%, #f2e7d8 96% 100%);
-      text-align: left;
-      box-shadow: 0 14px 34px #34253a16;
-    }
-
-    .letter-label, .final-label {
-      color: var(--rose);
-      font-size: .65rem;
-      font-weight: 700;
-      letter-spacing: .14em;
-    }
-
-    .letter-card h2 {
-      margin: 13px 0 15px;
-      color: var(--ink);
-      font-size: clamp(2rem, 9vw, 2.45rem);
-      line-height: 1.02;
-    }
-
-    .letter-card p {
-      margin-top: 12px;
-      color: #3a303c;
-      font-size: 1rem;
-      line-height: 1.55;
-    }
-
-    .signature {
-      margin-top: 17px;
-      color: var(--rose);
-      font-size: 1.35rem;
-      font-style: italic;
-      text-align: right;
-    }
-
-    .listen-note {
-      color: var(--muted);
-      font-size: .82rem;
-      line-height: 1.45;
-    }
-
-    .button--dark {
-      background: var(--ink);
-      box-shadow: 0 8px 20px #261a2a20;
-    }
-
-    .button--dark:hover { box-shadow: 0 11px 24px #261a2a30; }
-
-    .motif {
-      display: grid;
-      width: 96px;
-      aspect-ratio: 1;
-      place-items: center;
-      border: 1px solid #e5cec4;
-      border-radius: 50%;
-      background: #ead5cb;
-      color: var(--rose);
-      font-family: "Cormorant Garamond", Georgia, serif;
-      font-size: 1.65rem;
-      box-shadow: 0 0 0 9px #bd536d0b;
-    }
-
-    .closing-title {
-      max-width: 12ch;
-      color: var(--ink);
-      font-size: clamp(2.35rem, 10vw, 2.8rem);
-      line-height: 1;
-    }
-
-    .closing-copy {
-      max-width: 29ch;
-      color: #3a303c;
-      font-size: 1.05rem;
-      line-height: 1.55;
-    }
-
-    .final-note {
-      width: min(100%, 350px);
-      border: 1px solid #eee4d9;
-      border-radius: 15px;
-      padding: 16px 18px;
-      background: var(--paper);
-    }
-
-    .final-note p {
-      margin-top: 7px;
-      color: var(--ink);
-      font-family: "Cormorant Garamond", Georgia, serif;
-      font-size: 1.3rem;
-      line-height: 1.25;
-    }
-
-    .signoff {
-      color: var(--rose);
-      font-size: 1.4rem;
-      font-style: italic;
-    }
-
-    @media (max-height: 700px) {
-      .scene { justify-content: flex-start; }
-      .seal { width: 102px; }
-      .scene--cover { gap: 14px; }
-      .letter-card { padding: 19px 20px; }
-      .motif { width: 70px; }
-    }
-
-    @media (prefers-reduced-motion: reduce) {
-      *, *::before, *::after {
-        scroll-behavior: auto !important;
-        transition-duration: .01ms !important;
-      }
-    }
-  </style>
+/* finale */
+.hugs{width:230px;height:14px;border-radius:99px;background:#ffffff26;overflow:hidden}
+.hugs b{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--rose),var(--butter));transition:width .25s}
+#tbear{font-size:7rem;background:none;border:0;cursor:pointer;line-height:1}
+#tbear.pop{animation:pop .3s}
+@keyframes pop{50%{transform:scale(1.18) rotate(-6deg)}}
+.hide{display:none!important}
+.heart{position:fixed;font-size:1.8rem;pointer-events:none;z-index:9;animation:fly 1.6s ease-out forwards}
+@keyframes fly{from{opacity:1;transform:translateY(0) scale(.6)}to{opacity:0;transform:translateY(-240px) scale(1.4)}}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition-duration:.01s!important}}
+@media (max-height:640px){.hold{transform:scale(.8)}.doll,#tbear{font-size:5.5rem}}
+</style>
 </head>
 <body>
-  <main>
-    <section class="scene scene--cover on" id="scene-1" aria-labelledby="cover-title">
-      <div class="progress" aria-label="Page 1 of 3"><strong>01</strong><span>/ 03</span></div>
-      <div class="seal" aria-hidden="true">S</div>
-      <p class="eyebrow">A note, without expecting anything back</p>
-      <h1 id="cover-title" tabindex="-1">I’m sorry.</h1>
-      <p class="cover-copy">I can see that my words hurt you.</p>
-      <p class="nepali" lang="ne">म तिम्रो कुरा सुन्न तयार छु</p>
-      <button class="button" type="button" data-next="1">Read my note <span aria-hidden="true">→</span></button>
-      <p class="no-reply">Take your time. No reply is expected.</p>
-    </section>
+<div id="dots"></div>
+<button id="mus" aria-label="Music">🎵</button>
 
-    <section class="scene scene--letter" id="scene-2" aria-labelledby="letter-title" hidden aria-hidden="true" inert>
-      <div class="progress" aria-label="Page 2 of 3"><strong>02</strong><span>/ 03</span></div>
-      <p class="letter-intro">Before anything else,</p>
-      <article class="letter-card">
-        <p class="letter-label">A NOTE FROM SABIN</p>
-        <h2 id="letter-title" tabindex="-1">I’m sorry I hurt you.</h2>
-        <p>I should have listened instead of trying to explain myself. I’m sorry for the hurt I caused.</p>
-        <p>I won’t keep messaging to change how you feel. Your choice and your space matter to me.</p>
-        <p class="signature">— Sabin</p>
-      </article>
-      <p class="listen-note">I’ll listen first, without arguing.</p>
-      <button class="button button--dark" type="button" data-next="2">One last note <span aria-hidden="true">→</span></button>
-    </section>
+<!-- 1. sorry -->
+<section class="scene on">
+  <div class="hold"><div class="bear">🧸</div><div class="sign">sorry</div></div>
+  <h1>Sorry, Pushpa.</h1>
+  <p class="np">मलाई माफ गरिदेऊ 🥺</p>
+  <button class="btn" data-next>Open</button>
+</section>
 
-    <section class="scene scene--closing" id="scene-3" aria-labelledby="closing-title" hidden aria-hidden="true" inert>
-      <div class="progress" aria-label="Page 3 of 3"><strong>03</strong><span>/ 03</span></div>
-      <div class="motif" aria-hidden="true">P</div>
-      <h2 class="closing-title" id="closing-title" tabindex="-1">That’s all I wanted to say.</h2>
-      <p class="closing-copy">You don’t have to reply, forgive me, or decide anything now. I’ll respect your space.</p>
-      <div class="final-note">
-        <p class="final-label">WHENEVER YOU’RE READY</p>
-        <p>If you ever want to talk, I’ll listen.</p>
-      </div>
-      <p class="signoff">Take care.</p>
-    </section>
-  </main>
+<!-- 2. letter -->
+<section class="scene">
+  <h2>Before anything else</h2>
+  <div class="letter" id="letter"></div>
+  <button class="btn" data-next>Keep going</button>
+</section>
 
-  <script>
-    const scenes = [...document.querySelectorAll(".scene")];
-    const nextButtons = document.querySelectorAll("[data-next]");
-    let currentScene = 0;
+<!-- 3. dolls -->
+<section class="scene" id="s-dolls">
+  <h2>My dolls have something to say</h2>
+  <div class="stage" id="stage"><div class="doll"></div><div class="bubble"></div></div>
+  <p style="opacity:.7;font-size:.95rem">tap the doll for the next one</p>
+  <button class="btn hide" id="dollsDone" data-next>Show me more</button>
+</section>
 
-    function showScene(nextIndex) {
-      const nextScene = scenes[nextIndex];
-      if (!nextScene || nextIndex <= currentScene) return;
+<!-- 4. photos -->
+<section class="scene" id="s-photos">
+  <div class="tag" id="tag"></div>
+  <div class="pol" id="pol"><div class="im" id="pim"></div><div class="cap" id="pcap"></div></div>
+  <p style="opacity:.7;font-size:.95rem">tap the photo for the next one</p>
+  <button class="btn hide" id="photosDone" data-next>One last thing</button>
+</section>
 
-      const previousScene = scenes[currentScene];
-      previousScene.classList.remove("on");
-      previousScene.setAttribute("aria-hidden", "true");
-      previousScene.inert = true;
+<!-- 5. finale -->
+<section class="scene" id="s-end">
+  <div id="ask">
+    <h2>Give my bear 10 hugs</h2>
+    <p style="margin:10px auto 0">Tap him. He’s been sad without you.</p>
+  </div>
+  <button id="tbear" aria-label="Hug the bear">🧸</button>
+  <div class="hugs" id="hugbar"><b></b></div>
+  <div id="q" class="hide">
+    <h2>Pushpa, can you forgive me?</h2>
+    <div class="row" style="margin-top:18px">
+      <button class="btn" id="yes">Yes, I forgive you 💗</button>
+      <button class="btn alt" id="talk">I need to talk first</button>
+    </div>
+  </div>
+  <div id="reply" class="hide"><h2 id="rt"></h2><p id="rp" style="margin:12px auto 0"></p></div>
+</section>
 
-      nextScene.hidden = false;
-      nextScene.inert = false;
-      nextScene.setAttribute("aria-hidden", "false");
-      requestAnimationFrame(() => nextScene.classList.add("on"));
+<audio id="aud" loop preload="none" src="/assets/audio/apology-background.mp3"></audio>
 
-      currentScene = nextIndex;
-      nextScene.querySelector("h1, h2")?.focus({ preventScroll: true });
-    }
+<script>
+/* ===== EDIT THESE ===== */
+const LETTER = [
+  "Pushpa, I can see I hurt you, and I’m truly sorry.",
+  "I may not fully understand everything yet, but I want to. I’d rather listen to you than defend myself.",
+  "You mean more to me than being right. म तिमीलाई माया गर्छु."
+];
+const DOLLS = [
+  ["🧸","I’m sorry I upset you."],
+  ["🐰","I want to understand, not just say sorry."],
+  ["🎎","You matter more to me than being right."],
+  ["🐼","I’ll listen first. Promise."],
+  ["🦊","Can we start again, softly?"]
+];
+// Put your photos in a "photos" folder next to this file.
+// Keep apology-page photos in the shared assets folder.
+const PHOTOS = [
+  {src:"/assets/images/portrait-flower-hair.jpeg",cap:"You, my favourite person",tag:"For you"},
+  {src:"/assets/images/portrait-maroon-smile.jpeg",cap:"This smile fixes my whole day",tag:"For you"},
+  {src:"/assets/images/portrait-red-outfit.png",cap:"I’m lucky I know you",tag:"For you"},
+  {src:"/assets/images/couple-festive-hills.png",cap:"Us, happy",tag:"For us"},
+  {src:"/assets/images/couple-sunset-memory.png",cap:"I want more of these days",tag:"For us"},
+  {src:"/assets/images/couple-rainy-day.jpeg",cap:"Us, always",tag:"For us"}
+];
+/* ====================== */
+const $=s=>document.querySelector(s);
+const scenes=[...document.querySelectorAll(".scene")];
+const dots=$("#dots");scenes.forEach(()=>dots.appendChild(document.createElement("i")));
+let cur=0;
+function go(n){
+  scenes[cur].classList.remove("on");cur=n;scenes[n].classList.add("on");
+  [...dots.children].forEach((d,i)=>d.classList.toggle("on",i===n));
+  if(n===2)showDoll(0);if(n===3)showPhoto(0);
+}
+go(0);
+document.querySelectorAll("[data-next]").forEach(b=>b.addEventListener("click",()=>{
+  if(cur===0)playMusic();go(cur+1);
+}));
 
-    nextButtons.forEach((button) => {
-      button.addEventListener("click", () => {
-        showScene(Number(button.dataset.next));
-      });
-    });
-  </script>
+$("#letter").innerHTML=LETTER.map(t=>"<p>"+t+"</p>").join("")+'<p class="sig">— Sabin 🧸</p>';
+
+/* music */
+const aud=$("#aud");let on=false;
+function playMusic(){aud.volume=.5;aud.play().then(()=>{on=true;$("#mus").textContent="🎵"}).catch(()=>{})}
+$("#mus").addEventListener("click",()=>{if(on){aud.pause();on=false;$("#mus").textContent="🔇"}else playMusic()});
+
+/* dolls */
+let di=0;
+function showDoll(i){
+  di=i;const st=$("#stage");
+  st.querySelector(".doll").textContent=DOLLS[i][0];
+  st.querySelector(".bubble").textContent=DOLLS[i][1];
+  st.classList.remove("in");void st.offsetWidth;st.classList.add("in");
+  if(i===DOLLS.length-1)$("#dollsDone").classList.remove("hide");
+}
+$("#stage").addEventListener("click",()=>{if(di<DOLLS.length-1)showDoll(di+1);else showDoll(0)});
+
+/* photos */
+
+$("#pol").addEventListener("click",()=>showPhoto((pi+1)%PHOTOS.length));
+  let pi=0;
+function showPhoto(i){
+  pi=i;const p=PHOTOS[i],im=$("#pim");
+  im.innerHTML="";
+  const img=new Image();img.alt=p.cap;
+  const n=encodeURI(p.src);
+  const tries=/^(\/|https?:)/.test(p.src)?[n]:["./"+n,"/"+n];
+  let t=0;
+  img.onerror=()=>{t++;if(t<tries.length)img.src=tries[t];else im.textContent="📷"};
+  img.src=tries[0];im.appendChild(img);
+  $("#pcap").textContent=p.cap;$("#tag").textContent=p.tag;
+  const pol=$("#pol");
+  pol.style.setProperty("--r",(i%2?-8:8)+"deg");pol.style.setProperty("--r2",(i%2?2:-2)+"deg");
+  pol.classList.remove("in");void pol.offsetWidth;pol.classList.add("in");
+  if(i===PHOTOS.length-1)$("#photosDone").classList.remove("hide");
+}
+
+/* hearts */
+function hearts(n,x,y){
+  for(let i=0;i<n;i++){
+    const h=document.createElement("div");h.className="heart";
+    h.textContent=["💗","💖","💕","🧸"][i%4];
+    h.style.left=(x+(Math.random()*120-60))+"px";h.style.top=(y+(Math.random()*40-20))+"px";
+    h.style.animationDelay=(Math.random()*.3)+"s";
+    document.body.appendChild(h);setTimeout(()=>h.remove(),2100);
+  }
+}
+
+/* finale */
+let hugs=0;const tb=$("#tbear");
+tb.addEventListener("click",e=>{
+  if(hugs>=10)return;hugs++;
+  $("#hugbar b").style.width=hugs*10+"%";
+  tb.classList.remove("pop");void tb.offsetWidth;tb.classList.add("pop");
+  hearts(2,e.clientX||innerWidth/2,e.clientY||innerHeight/2);
+  if(hugs===10){
+    setTimeout(()=>{$("#ask").classList.add("hide");tb.classList.add("hide");$("#hugbar").classList.add("hide");$("#q").classList.remove("hide")},500);
+  }
+});
+function answer(t,p,burst){
+  $("#q").classList.add("hide");$("#rt").textContent=t;$("#rp").textContent=p;
+  $("#reply").classList.remove("hide");
+  if(burst)hearts(18,innerWidth/2,innerHeight*.6);
+}
+$("#yes").addEventListener("click",()=>answer("Thank you, Pushpa 💗","I’ll make it up to you, starting with listening.",true));
+$("#talk").addEventListener("click",()=>answer("That’s okay 🤍","Take all the time you need. I’m here, and I’ll listen whenever you’re ready.",false));
+</script>
 </body>
 </html>

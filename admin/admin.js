@@ -1,5 +1,5 @@
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js';
-import { getAuth, GoogleAuthProvider, onAuthStateChanged, signInWithPopup, signOut } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js';
+import { getAuth, GoogleAuthProvider, onAuthStateChanged, signInWithRedirect, signOut } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js';
 import {
   getFirestore, collection, doc, getDoc, getDocs, query, orderBy, limit, startAfter,
   updateDoc, deleteDoc
@@ -54,11 +54,18 @@ function gameStatus(value) {
 }
 
 el('google-sign-in').addEventListener('click', async () => {
+  const button = el('google-sign-in');
   el('sign-in-error').textContent = '';
+  button.disabled = true;
+  button.textContent = 'Opening Google sign-in…';
   const provider = new GoogleAuthProvider();
   provider.setCustomParameters({ prompt: 'select_account' });
-  try { await signInWithPopup(auth, provider); }
-  catch (error) { el('sign-in-error').textContent = explain(error); }
+  try { await signInWithRedirect(auth, provider); }
+  catch (error) {
+    el('sign-in-error').textContent = explain(error);
+    button.disabled = false;
+    button.textContent = 'Sign in with Google';
+  }
 });
 el('sign-out').addEventListener('click', () => signOut(auth));
 el('check-access').addEventListener('click', () => checkAccess());

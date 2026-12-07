@@ -1,7 +1,7 @@
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js';
 import { getAuth, GoogleAuthProvider, onAuthStateChanged, signInWithPopup, signOut } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js';
 import {
-  getFirestore, collection, doc, getDoc, getDocs, query, orderBy, limit, startAfter,
+  getFirestore, collection, doc, getDocs, query, orderBy, limit, startAfter,
   updateDoc, deleteDoc
 } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
 
@@ -32,7 +32,7 @@ function showNotice(message) {
   el('notice').hidden = !message;
 }
 function explain(error) {
-  if (error?.code === 'permission-denied') return 'Firestore rules have not granted this admin account access yet. Follow FREE_ADMIN_SETUP.md.';
+  if (error?.code === 'permission-denied') return 'Firestore rules have not granted this admin account access yet. Follow ADMIN_SETUP.md.';
   return error?.message || 'Something went wrong. Check the rules and try again.';
 }
 function dateText(value) {

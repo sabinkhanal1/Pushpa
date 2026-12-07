@@ -27,11 +27,23 @@
       <div class="side-note"><span>01 — PRIVATE BY DEFAULT</span><span>Messages and account details are returned only to the configured admin email.</span></div>
     </section>
 
+    <section id="setup-screen" class="setup-screen" hidden>
+      <div class="setup-card">
+        <div class="eyebrow">ADMIN ACCESS · FIRESTORE RULE</div>
+        <h1>One setup step</h1>
+        <p>Signed in as <strong id="setup-email"></strong>. Add this account’s UID as a document ID in the <code>chatAdmins</code> collection in Firestore.</p>
+        <div class="uid-line"><code id="setup-uid"></code><button id="copy-uid" class="button small quiet" type="button">Copy UID</button></div>
+        <p id="setup-message" class="setup-message" role="status"></p>
+        <button id="check-access" class="button primary" type="button">Check access again</button>
+        <p class="help">Do not create the document until you have added the matching admin rules described in FREE_ADMIN_SETUP.md.</p>
+      </div>
+    </section>
+
     <section id="dashboard" hidden>
       <div class="page-heading"><div><div class="eyebrow">FIREBASE · LOVE EXPRESS</div><h1>Overview</h1><p>Accounts and chat records from your Firebase project.</p></div><button id="refresh" class="button quiet">↻ <span>Refresh</span></button></div>
       <div id="notice" class="notice" role="status" hidden></div>
       <div class="stats">
-        <article class="stat-card"><span class="stat-label">ACCOUNTS ON THIS PAGE</span><strong id="account-count">—</strong><span class="stat-foot">Google and other providers</span></article>
+        <article class="stat-card"><span class="stat-label">CHAT PROFILES LOADED</span><strong id="account-count">—</strong><span class="stat-foot">Profiles recorded after a chat login</span></article>
         <article class="stat-card"><span class="stat-label">MESSAGES LOADED</span><strong id="message-count">—</strong><span class="stat-foot">Newest records first</span></article>
         <article class="stat-card"><span class="stat-label">DATA CONTROL</span><strong class="stat-secure">Protected</strong><span class="stat-foot">Verified admin email required</span></article>
       </div>

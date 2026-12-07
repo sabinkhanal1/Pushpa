@@ -470,9 +470,11 @@ document.addEventListener("visibilitychange", () => {
 
 // ---------- Sending ----------
 async function sendMessage(fields) {
+  const sender = auth.currentUser;
   const saving = addDoc(collection(db, "messages"), {
     ...fields,
-    uid: auth.currentUser.uid,
+    uid: sender.uid,
+    senderName: sender.displayName || sender.email?.split("@")[0] || "Google user",
     createdAt: serverTimestamp(),
     seen: false
   });

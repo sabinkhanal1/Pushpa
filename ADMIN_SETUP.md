@@ -10,7 +10,7 @@ The admin page lives at `/admin/` in this static site. It uses the same Firebase
 4. Run `firebase deploy --only functions`.
 5. When prompted for `ADMIN_EMAIL`, enter the exact Google email you want to use as the console administrator. It must be verified in Firebase Authentication. The function checks this email and verified status on every request.
 
-This function package uses its own Firebase codebase name (`pushpa-chat-admin`) so deploying it does not claim or remove functions managed by another repository. Firebase's CLI uses codebases to keep separate function packages isolated.genui{"citation":{"ref":"turn448809026search0"}}
+This function package uses its own Firebase codebase name (`pushpa-chat-admin`) so deploying it does not claim or remove functions managed by another repository. Firebase codebases keep separately managed function packages isolated ([Firebase codebase documentation](https://firebase.google.com/docs/functions/organize-functions)).
 6. In Firebase Authentication → Settings → Authorized domains, make sure the GitHub Pages domain and any custom domain used for the site are listed.
 7. Push the `admin/` files to the static site's publishing branch. Open `https://<your-site-domain>/admin/` and sign in with the configured Google account.
 

@@ -1,6 +1,7 @@
 {
   "functions": {
     "source": "functions",
+    "codebase": "pushpa-chat-admin",
     "runtime": "nodejs22"
   }
 }

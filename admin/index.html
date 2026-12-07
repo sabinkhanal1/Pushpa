@@ -4,75 +4,140 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex,nofollow">
-  <meta name="theme-color" content="#101114">
-  <title>Pushpa Chat · Admin</title>
-  <link rel="stylesheet" href="./admin.css?v=2">
+  <meta name="theme-color" content="#eff6ff">
+  <title>Pushpa · Chat admin</title>
+  <link rel="stylesheet" href="./admin.css?v=3">
 </head>
 <body>
-  <main class="shell">
-    <header class="topbar">
-      <a class="brand" href="../" aria-label="Pushpa Chat Admin home"><span class="brand-mark">P</span><span>Pushpa<span class="brand-muted"> / control</span></span></a>
-      <div class="account-area"><span id="account-email" class="account-email"></span><button id="sign-out" class="button quiet" hidden>Sign out</button></div>
-    </header>
+  <header class="topbar">
+    <a class="brand" href="../"><span class="brand-mark">P</span><span>Pushpa <span class="brand-sub">Chat Admin</span></span></a>
+    <div class="top-actions"><span id="account-email" class="account-email"></span><button id="sign-out" class="button secondary" hidden>Sign out</button></div>
+  </header>
 
+  <main class="shell">
     <section id="sign-in-screen" class="sign-in-screen">
       <div class="sign-card">
-        <div class="eyebrow"><span class="pulse"></span> PRIVATE ADMIN CONSOLE</div>
-        <h1>Your chat,<br><em>under control.</em></h1>
-        <p>Review Google sign-ins and manage the messages stored in your Firebase project.</p>
-        <button id="google-sign-in" class="button primary"><svg viewBox="0 0 48 48" aria-hidden="true"><path fill="#FFC107" d="M43.6 24.5c0-1.4-.1-2.8-.4-4.1H24v7.8h11c-.5 2.5-2 4.6-4.3 6l6.9 5.4c4-3.7 6-9.1 6-15.1Z"/><path fill="#4CAF50" d="M24 44c5.5 0 10.1-1.8 13.5-4.8l-6.9-5.4c-1.9 1.3-4 2-6.6 2-5.1 0-9.4-3.4-10.9-8l-7.1 5.5C9.4 39.7 16.1 44 24 44Z"/><path fill="#1976D2" d="M13.1 27.8a12 12 0 0 1 0-7.6l-7.1-5.5a20 20 0 0 0 0 18.6l7.1-5.5Z"/><path fill="#E53935" d="M24 12.2c3 0 5.7 1 7.8 3.1l5.9-5.9C34.1 6.1 29.5 4 24 4 16.1 4 9.4 8.3 6 14.7l7.1 5.5c1.5-4.6 5.8-8 10.9-8Z"/></svg>Continue with Google</button>
+        <div class="eyebrow"><span class="eyebrow-dot"></span> PRIVATE DASHBOARD</div>
+        <h1>Everything in<br><span>one place.</span></h1>
+        <p>See chat activity, people, calls, Ludo games, and shared locations.</p>
+        <button id="google-sign-in" class="button primary">
+          <svg viewBox="0 0 48 48" aria-hidden="true"><path fill="#FFC107" d="M43.6 24.5c0-1.4-.1-2.8-.4-4.1H24v7.8h11c-.5 2.5-2 4.6-4.3 6l6.9 5.4c4-3.7 6-9.1 6-15.1Z"/><path fill="#4CAF50" d="M24 44c5.5 0 10.1-1.8 13.5-4.8l-6.9-5.4c-1.9 1.3-4 2-6.6 2-5.1 0-9.4-3.4-10.9-8l-7.1 5.5C9.4 39.7 16.1 44 24 44Z"/><path fill="#1976D2" d="M13.1 27.8a12 12 0 0 1 0-7.6l-7.1-5.5a20 20 0 0 0 0 18.6l7.1-5.5Z"/><path fill="#E53935" d="M24 12.2c3 0 5.7 1 7.8 3.1l5.9-5.9C34.1 6.1 29.5 4 24 4 16.1 4 9.4 8.3 6 14.7l7.1 5.5c1.5-4.6 5.8-8 10.9-8Z"/></svg>
+          Sign in with Google
+        </button>
         <p id="sign-in-error" class="error" role="alert"></p>
-        <div class="secure-note"><span>▣</span> Admin access is checked again by Firebase on every request.</div>
+        <div class="secure-note">Access is checked by Firestore security rules.</div>
       </div>
-      <div class="side-note"><span>01 — PRIVATE BY DEFAULT</span><span>Messages and account details are returned only to the configured admin email.</span></div>
+      <aside class="sign-note"><strong>Simple, private controls</strong><span>Only the approved admin Google account can edit or remove chat messages.</span></aside>
     </section>
 
     <section id="setup-screen" class="setup-screen" hidden>
       <div class="setup-card">
-        <div class="eyebrow">ADMIN ACCESS · FIRESTORE RULE</div>
-        <h1>Dashboard access</h1>
+        <div class="eyebrow">ADMIN ACCESS</div>
+        <h1>Access not available</h1>
         <p>Signed in as <strong id="setup-email"></strong>.</p>
-        <p>The website admin account is <strong id="admin-email"></strong>. Only this verified Google account should be allowed to manage chat data.</p>
-        <p id="setup-message" class="setup-message" role="status">Checking access…</p>
-        <button id="check-access" class="button primary" type="button">Check access again</button>
-        <p class="help">If you are using the admin account, add the rules from ADMIN_SETUP.md in Firebase Console → Firestore → Rules.</p>
+        <p id="setup-message" role="status">Checking access…</p>
+        <button id="check-access" class="button primary" type="button">Try again</button>
       </div>
     </section>
 
     <section id="dashboard" hidden>
-      <div class="page-heading"><div><div class="eyebrow">FIREBASE · LOVE EXPRESS</div><h1>Overview</h1><p>Accounts and chat records from your Firebase project.</p></div><button id="refresh" class="button quiet">↻ <span>Refresh</span></button></div>
+      <div class="page-heading">
+        <div><div class="eyebrow">YOUR APP · ALL ACTIVITY</div><h1>Dashboard</h1><p>People, messages, calls, games, and locations in one place.</p></div>
+        <button id="refresh" class="button secondary">↻ <span>Refresh</span></button>
+      </div>
       <div id="notice" class="notice" role="status" hidden></div>
+
       <div class="stats">
-        <article class="stat-card"><span class="stat-label">CHAT PROFILES LOADED</span><strong id="account-count">—</strong><span class="stat-foot">Profiles recorded after a chat login</span></article>
-        <article class="stat-card"><span class="stat-label">MESSAGES LOADED</span><strong id="message-count">—</strong><span class="stat-foot">Newest records first</span></article>
-        <article class="stat-card"><span class="stat-label">DATA CONTROL</span><strong class="stat-secure">Protected</strong><span class="stat-foot">Verified admin email required</span></article>
+        <article class="stat-card"><span class="stat-icon blue">👤</span><div><span class="stat-label">People</span><strong id="people-count">—</strong><small>Chat profiles saved</small></div></article>
+        <article class="stat-card"><span class="stat-icon violet">💬</span><div><span class="stat-label">Messages</span><strong id="messages-count">—</strong><small>Recent records loaded</small></div></article>
+        <article class="stat-card"><span class="stat-icon orange">📞</span><div><span class="stat-label">Calls</span><strong id="calls-count">—</strong><small>Call history records</small></div></article>
+        <article class="stat-card"><span class="stat-icon green">🎲</span><div><span class="stat-label">Ludo games</span><strong id="games-count">—</strong><small>Saved game records</small></div></article>
       </div>
-      <div class="columns">
-        <section class="panel users-panel">
-          <div class="panel-heading"><div><span class="panel-kicker">AUTHENTICATION</span><h2>Signed-in accounts</h2></div><button id="more-users" class="button small quiet" hidden>More accounts</button></div>
-          <div class="table-wrap"><table><thead><tr><th>PERSON</th><th>PROVIDER</th><th>LAST SIGN-IN</th><th>CREATED</th><th>STATUS</th></tr></thead><tbody id="users-body"></tbody></table></div>
-        </section>
-        <section class="panel messages-panel">
-          <div class="panel-heading"><div><span class="panel-kicker">FIRESTORE · MESSAGES</span><h2>Recent messages</h2></div><button id="more-messages" class="button small quiet" hidden>Load older</button></div>
+
+      <nav class="tabs" aria-label="Dashboard sections">
+        <button class="tab active" data-view="overview">Overview</button>
+        <button class="tab" data-view="people">People &amp; sign-ins</button>
+        <button class="tab" data-view="messages">Messages</button>
+        <button class="tab" data-view="calls">Calls</button>
+        <button class="tab" data-view="games">Ludo games</button>
+        <button class="tab" data-view="locations">Locations</button>
+      </nav>
+
+      <section id="view-overview" class="view">
+        <div class="overview-grid">
+          <article class="panel">
+            <div class="panel-heading"><div><span class="panel-kicker">LATEST</span><h2>Recent chat messages</h2></div><button class="link-button" data-open-view="messages">See messages →</button></div>
+            <div id="overview-messages" class="compact-list"></div>
+          </article>
+          <article class="panel">
+            <div class="panel-heading"><div><span class="panel-kicker">SHARING</span><h2>Location status</h2></div><button class="link-button" data-open-view="locations">See locations →</button></div>
+            <div id="overview-locations" class="compact-list"></div>
+          </article>
+          <article class="panel">
+            <div class="panel-heading"><div><span class="panel-kicker">GAME ACTIVITY</span><h2>Recent Ludo games</h2></div><button class="link-button" data-open-view="games">See games →</button></div>
+            <div id="overview-games" class="compact-list"></div>
+          </article>
+          <article class="panel">
+            <div class="panel-heading"><div><span class="panel-kicker">CALL ACTIVITY</span><h2>Recent calls</h2></div><button class="link-button" data-open-view="calls">See calls →</button></div>
+            <div id="overview-calls" class="compact-list"></div>
+          </article>
+        </div>
+        <p class="footnote">Location shows coordinates only while that account’s sharing status is on. The app stores the latest shared point, not a route history.</p>
+      </section>
+
+      <section id="view-people" class="view" hidden>
+        <article class="panel">
+          <div class="panel-heading"><div><span class="panel-kicker">ACCOUNTS THAT OPEN THE CHAT</span><h2>People &amp; sign-ins</h2><p>Profiles are saved the next time each person opens the updated chat.</p></div></div>
+          <div class="table-wrap"><table><thead><tr><th>PERSON</th><th>GOOGLE ACCOUNT</th><th>PROVIDER</th><th>LAST SIGN-IN</th><th>ACCOUNT CREATED</th></tr></thead><tbody id="people-body"></tbody></table></div>
+        </article>
+      </section>
+
+      <section id="view-messages" class="view" hidden>
+        <article class="panel">
+          <div class="panel-heading"><div><span class="panel-kicker">FIRESTORE</span><h2>Messages</h2><p>Edit or delete a message. Changes go straight to Firebase.</p></div><button id="more-messages" class="button secondary small" hidden>Load older</button></div>
           <div id="messages-list" class="messages-list"></div>
-        </section>
-      </div>
-      <footer>Direct database edits take effect immediately in Firebase. Deletion cannot be undone.</footer>
+        </article>
+      </section>
+
+      <section id="view-calls" class="view" hidden>
+        <article class="panel">
+          <div class="panel-heading"><div><span class="panel-kicker">SAVED CHAT HISTORY</span><h2>Call history</h2><p>Completed, missed, and declined call records saved in the chat.</p></div></div>
+          <div class="table-wrap"><table><thead><tr><th>PERSON</th><th>CALL TYPE</th><th>RESULT</th><th>DURATION</th><th>TIME</th></tr></thead><tbody id="calls-body"></tbody></table></div>
+        </article>
+        <article class="panel subpanel">
+          <div class="panel-heading"><div><span class="panel-kicker">CURRENT CALL RECORDS</span><h2>Call connections</h2><p>Connection details are hidden; this shows only status and participants.</p></div></div>
+          <div class="table-wrap"><table><thead><tr><th>STARTED BY</th><th>TYPE</th><th>STATUS</th><th>STARTED</th></tr></thead><tbody id="live-calls-body"></tbody></table></div>
+        </article>
+      </section>
+
+      <section id="view-games" class="view" hidden>
+        <article class="panel">
+          <div class="panel-heading"><div><span class="panel-kicker">FIRESTORE</span><h2>Ludo games</h2><p>Invitations, games in progress, and saved results.</p></div></div>
+          <div class="table-wrap"><table><thead><tr><th>PLAYERS</th><th>STATUS</th><th>WINNER</th><th>LAST UPDATE</th><th>CREATED</th></tr></thead><tbody id="games-body"></tbody></table></div>
+        </article>
+      </section>
+
+      <section id="view-locations" class="view" hidden>
+        <article class="panel">
+          <div class="panel-heading"><div><span class="panel-kicker">SHARED LOCATION</span><h2>Locations</h2><p>The app stores one latest location per person, not a movement history.</p></div></div>
+          <div id="locations-list" class="location-list"></div>
+        </article>
+      </section>
+      <footer>Dashboard data is protected by Firestore rules. Deleting a message cannot be undone.</footer>
     </section>
   </main>
 
   <dialog id="edit-dialog" class="dialog">
-    <form method="dialog" id="edit-form">
-      <div class="dialog-head"><div><span class="panel-kicker">FIRESTORE DOCUMENT</span><h2>Edit message</h2></div><button class="icon-button" value="cancel" aria-label="Close">×</button></div>
+    <form method="dialog">
+      <div class="dialog-head"><div><span class="panel-kicker">FIRESTORE MESSAGE</span><h2>Edit message</h2></div><button class="icon-button" value="cancel" aria-label="Close">×</button></div>
       <p class="doc-id">Document <code id="dialog-id"></code></p>
       <label for="message-json">Editable message fields (JSON)</label>
       <textarea id="message-json" spellcheck="false" autocapitalize="off"></textarea>
-      <p class="help">The sender ID and sent time are locked. Text, attachment data, seen state, and call details can be changed.</p>
-      <div class="dialog-actions"><button class="button quiet" value="cancel">Cancel</button><button id="save-message" class="button primary" type="button">Save changes</button></div>
+      <p class="help">Sender ID and sent time are locked.</p>
+      <div class="dialog-actions"><button class="button secondary" value="cancel">Cancel</button><button id="save-message" class="button primary" type="button">Save changes</button></div>
       <p id="edit-error" class="error" role="alert"></p>
     </form>
   </dialog>
-
-  <script type="module" src="./admin.js?v=2"></script>
+  <script type="module" src="./admin.js?v=3"></script>
 </body>
 </html>

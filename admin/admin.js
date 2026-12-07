@@ -50,7 +50,7 @@ function callResult(value) {
   return ({ completed: 'Answered', missed: 'Missed', declined: 'Declined' })[value] || value || 'Unknown';
 }
 function gameStatus(value) {
-  return ({ invited: 'Invitation sent', playing: 'In progress', completed: 'Finished', cancelled: 'Cancelled', declined: 'Declined' })[value] || value || 'Unknown';
+  return ({ invited: 'Invitation sent', playing: 'In progress', finished: 'Finished', completed: 'Finished', cancelled: 'Cancelled', declined: 'Declined' })[value] || value || 'Unknown';
 }
 
 el('google-sign-in').addEventListener('click', async () => {
@@ -115,6 +115,7 @@ async function loadDashboard(reset) {
     ]);
     state.users = usersSnap.docs.map((item) => ({ uid: item.id, ...item.data() }));
     state.messages = messagesSnap.docs.map((item) => ({ id: item.id, ...item.data() }));
+    el('more-messages').hidden = messagesSnap.docs.length < 50;
     state.calls = state.messages.filter((item) => item.type === 'call');
     state.liveCalls = callsSnap.docs.map((item) => ({ id: item.id, ...item.data() }));
     state.games = gamesSnap.docs.map((item) => ({ id: item.id, ...item.data() }));
@@ -200,7 +201,7 @@ function renderGames() {
   if(!state.games.length){emptyRow(body,5,'No Ludo game records found.');return;}
   for(const game of state.games){
     const players=(game.hostName||personName(game.hostUid,'Host'))+(game.guestName?' · '+game.guestName:(game.guestUid?' · '+personName(game.guestUid,'Guest'):' · Waiting for player'));
-    const winner=game.winner ? (typeof game.winner==='string'?personName(game.winner,game.winner):String(game.winner)) : '—';
+    const winner=game.winner==='host'?(game.hostName||personName(game.hostUid,'Host')):game.winner==='guest'?(game.guestName||personName(game.guestUid,'Guest')):(game.winner||'—');
     const updated=game.updatedAt||game.lastMoveAt||game.createdAt;
     const row=make('tr');
     row.append(make('td','',players),statusCell(gameStatus(game.status)),make('td','',winner),make('td','',dateText(updated)),make('td','',dateText(game.createdAt)));
@@ -262,8 +263,10 @@ function compactList(id,items) {
   }
 }
 function statusCell(status) {
-  const cls=status==='active'||status==='playing'||status==='completed'?'green':status==='ringing'||status==='invited'?'orange':'gray';
-  return make('td').appendChild(make('span','badge '+cls,gameStatus(status)));
+  const cls=status==='active'||status==='playing'||status==='finished'||status==='completed'?'green':status==='ringing'||status==='invited'?'orange':'gray';
+  const cell=make('td');
+  cell.append(make('span','badge '+cls,gameStatus(status)));
+  return cell;
 }
 function emptyRow(body,columns,text) {
   const row=make('tr');const cell=make('td','empty',text);cell.colSpan=columns;row.append(cell);body.append(row);

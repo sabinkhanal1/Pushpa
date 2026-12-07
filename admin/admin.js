@@ -334,7 +334,3 @@ async function removeMessage(id) {
   try{await deleteDoc(doc(db,'messages',id));await loadDashboard(true);showNotice('Message deleted.');}
   catch(error){showNotice(explain(error));}
 }
-function switchView(name) {
-  document.querySelectorAll('.tab').forEach((tab)=>tab.classList.toggle('active',tab.dataset.view===name));
-  document.querySelectorAll('.view').forEach((view)=>{view.hidden=view.id!=='view-'+name;});
-}

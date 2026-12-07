@@ -17,6 +17,7 @@ const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);
 const db = getFirestore(app);
 const el = (id) => document.getElementById(id);
+const ADMIN_EMAIL = 'sabinkhanal809@gmail.com';
 const state = { user: null, userCursor: null, messageCursor: null, users: [], messages: [], busy: false };
 const editableFields = new Set(['type', 'text', 'image', 'audio', 'seen', 'mode', 'outcome', 'duration']);
 
@@ -50,12 +51,6 @@ el('google-sign-in').addEventListener('click', async () => {
 });
 el('sign-out').addEventListener('click', () => signOut(auth));
 el('check-access').addEventListener('click', () => checkAccess());
-el('copy-uid').addEventListener('click', async () => {
-  try {
-    await navigator.clipboard.writeText(state.user.uid);
-    el('copy-uid').textContent = 'Copied';
-  } catch { el('copy-uid').textContent = 'Select and copy the UID'; }
-});
 el('refresh').addEventListener('click', () => loadDashboard(true));
 el('more-users').addEventListener('click', () => loadUsers(true));
 el('more-messages').addEventListener('click', () => loadMessages(true));
@@ -73,23 +68,17 @@ onAuthStateChanged(auth, async (user) => {
 async function checkAccess() {
   const user = state.user;
   if (!user) return;
-  el('setup-uid').textContent = user.uid;
   el('setup-email').textContent = user.email || 'Signed in with Google';
-  el('setup-message').textContent = 'Checking the admin permission in Firestore…';
+  el('admin-email').textContent = ADMIN_EMAIL;
   el('setup-screen').hidden = false;
   el('dashboard').hidden = true;
-  try {
-    const role = await getDoc(doc(db, 'chatAdmins', user.uid));
-    if (!role.exists()) {
-      el('setup-message').textContent = 'This account is not an admin yet. Follow FREE_ADMIN_SETUP.md to add this UID in Firestore, then check again.';
-      return;
-    }
-    el('setup-screen').hidden = true;
-    el('dashboard').hidden = false;
-    await loadDashboard(true);
-  } catch (error) {
-    el('setup-message').textContent = explain(error);
+  if ((user.email || '').toLowerCase() !== ADMIN_EMAIL.toLowerCase()) {
+    el('setup-message').textContent = 'This account is not the dashboard administrator. Sign out and choose the admin Google account.';
+    return;
   }
+  el('setup-screen').hidden = true;
+  el('dashboard').hidden = false;
+  await loadDashboard(true);
 }
 
 async function loadDashboard(reset) {

@@ -1,26 +1,62 @@
-# Pushpa chat admin console setup
+# Free Firebase chat admin setup
 
-The admin page lives at `/admin/` in this static site. It uses the same Firebase project as the chat (`love-express-9dc2d`) and a Firebase callable function for account listing and message changes. It does not read or write Firestore directly from the browser.
+This version keeps the admin site on GitHub Pages and uses the Firebase web SDK directly. It does not use Cloud Functions and does not require upgrading the Firebase project to Blaze. The browser only gets admin data after Firestore Security Rules confirm the signed-in UID is in the protected `chatAdmins` collection. Do not enable public read/write rules.
 
-## Deploy the protected backend
+## Important limits
 
-1. Install the Firebase CLI and sign in with an account that can deploy to `love-express-9dc2d`.
-2. From the repository root, run `firebase use love-express-9dc2d`.
-3. Run `npm --prefix functions install`.
-4. Run `firebase deploy --only functions`.
-5. When prompted for `ADMIN_EMAIL`, enter the exact Google email you want to use as the console administrator. It must be verified in Firebase Authentication. The function checks this email and verified status on every request.
+- The browser Firebase SDK cannot list every Firebase Authentication account. The dashboard lists chat profiles saved in Firestore after an account successfully opens the chat. Existing accounts appear the next time they open the updated chat page.
+- It shows Google email, display name, provider IDs, account creation time, last Firebase sign-in time, and recent chat records.
+- It does not collect IP addresses, device history, or historical sign-in events.
+- Editing and deleting messages writes directly to Firestore. Deleted messages cannot be restored from this page.
+- Do not replace the current Firestore rules with a permissive rule. Merge the additions below into the existing rules, then test the chat still works.
 
-6. In Firebase Authentication → Settings → Authorized domains, make sure the GitHub Pages domain and any custom domain used for the site are listed.
-7. Push the `admin/` files to the static site's publishing branch. Open `https://<your-site-domain>/admin/` and sign in with the configured Google account.
+## Add the rules in Firebase Console
 
-This function package uses its own Firebase codebase name (`pushpa-chat-admin`) so deploying it does not claim or remove functions managed by another repository. Firebase codebases keep separately managed function packages isolated ([Firebase codebase documentation](https://firebase.google.com/docs/functions/organize-functions)).
+1. Open Firebase Console → Firestore Database → Rules.
+2. Keep the existing rules. Inside the existing `match /databases/{database}/documents {` block, add the helper and collection matches below before that block's closing brace. Existing chat rules remain in place; matching allow statements combine as OR, so check that there is no separate broad rule that grants everyone access.
+3. Publish the rules.
 
-Cloud Functions deployment may require the Firebase project to use the Blaze billing plan. The admin screen can be publicly reachable; sensitive operations are enforced inside the function and require the verified configured admin identity. Do not put a service-account key in this repository or in browser code.
+```text
+function isChatAdmin() {
+  return request.auth != null
+    && exists(/databases/$(database)/documents/chatAdmins/$(request.auth.uid));
+}
 
-## What the console shows and can change
+match /chatAdmins/{uid} {
+  allow get: if request.auth != null && request.auth.uid == uid;
+  allow list, create, update, delete: if false;
+}
 
-- Firebase Authentication accounts, their email, display name, provider, account status, account creation time, and Firebase's most recent sign-in time.
-- Recent documents in the chat's `messages` collection, with pagination.
-- Edit supported message fields or delete a message. The sender UID and original creation timestamp are kept read-only. Deleted records cannot be restored from this page.
+match /chatUsers/{uid} {
+  allow get: if isChatAdmin() || (request.auth != null && request.auth.uid == uid);
+  allow list: if isChatAdmin();
+  allow create, update: if request.auth != null
+    && request.auth.uid == uid
+    && request.resource.data.uid == uid
+    && request.resource.data.email == request.auth.token.email
+    && request.resource.data.keys().hasOnly([
+      'uid', 'email', 'displayName', 'photoURL', 'providers',
+      'createdAt', 'authLastSignInAt', 'lastChatAccessAt'
+    ]);
+  allow delete: if isChatAdmin();
+}
 
-Firebase Authentication records the most recent sign-in time, not a full IP address, device, or historical login log. Those details are not collected by this console.
+match /messages/{messageId} {
+  allow read, update, delete: if isChatAdmin();
+}
+```
+
+The `chatAdmins` write rule prevents browser users from granting themselves admin access. The project owner adds or removes admin documents using the Firebase Console. Firestore rules protect direct client requests; the Admin SDK would bypass these rules, which is why this design does not use it.
+
+## Add your admin account
+
+1. Open `https://<your-site-domain>/admin/` and choose the Google account you want to use.
+2. The page shows that account's UID. Copy it.
+3. In Firebase Console → Firestore Database → Data, create a collection named `chatAdmins`. Make a document whose ID is the copied UID. It can contain a field `enabled` (boolean) set to `true`; the rules use document existence as the access grant.
+4. Return to the admin page and choose **Check access again**.
+
+To revoke access, delete that user's document from `chatAdmins`.
+
+## How chat profiles are created
+
+After the updated chat page successfully reads the private chat, it writes the signed-in user's own profile to `chatUsers/{uid}`. The user can write only their own record and cannot add or change admin documents. Profiles include the account email, display name, photo URL, provider IDs, Firebase account creation/last sign-in timestamps, and last chat access time.

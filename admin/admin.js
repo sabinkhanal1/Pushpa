@@ -112,8 +112,9 @@ function renderUsers() {
     person.append(avatar, details); personCell.append(person);
     const providerCell = make('td', '', (user.providers || []).map((p) => p.replace('.com', '')).join(', ') || 'Unknown');
     const timeCell = make('td', '', formatDate(user.lastSignInAt));
+    const createdCell = make('td', '', formatDate(user.createdAt));
     const status = make('td'); status.append(make('span', `badge${user.disabled ? ' disabled' : ''}`, user.disabled ? 'Disabled' : 'Active'));
-    row.append(personCell, providerCell, timeCell, status); body.append(row);
+    row.append(personCell, providerCell, timeCell, createdCell, status); body.append(row);
   }
 }
 

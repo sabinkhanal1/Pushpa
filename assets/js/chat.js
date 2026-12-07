@@ -82,6 +82,7 @@ const rendered = new Map();   // message id -> { time, tick }
 let lastDayShown = "";
 let firstRender = true;
 let hasLoaded = false;
+let profileSavedForUid = null;
 
 function setStatus(text, clearAfterMs) {
   statusEl.textContent = text;
@@ -248,6 +249,24 @@ onAuthStateChanged(auth, (user) => {
   listenTyping(user);
 });
 
+// ---------- Free-plan profile tracking ----------
+function saveChatProfile(user) {
+  if (profileSavedForUid === user.uid) return;
+  profileSavedForUid = user.uid;
+  const createdAt = user.metadata?.creationTime ? new Date(user.metadata.creationTime) : null;
+  const lastSignInAt = user.metadata?.lastSignInTime ? new Date(user.metadata.lastSignInTime) : null;
+  setDoc(doc(db, "chatUsers", user.uid), {
+    uid: user.uid,
+    email: user.email || "",
+    displayName: user.displayName || "Unnamed account",
+    photoURL: user.photoURL || "",
+    providers: (user.providerData || []).map((item) => item.providerId),
+    createdAt,
+    authLastSignInAt: lastSignInAt,
+    lastChatAccessAt: serverTimestamp()
+  }, { merge: true }).catch(() => { profileSavedForUid = null; });
+}
+
 // ---------- Real-time messages ----------
 function listenForMessages(user) {
   if (unsubscribe) unsubscribe();
@@ -260,6 +279,7 @@ function listenForMessages(user) {
       const initial = !hasLoaded;   // the first batch is old messages, so no sound
       hasLoaded = true;
       lastDocs = snapshot.docs;
+      saveChatProfile(user);
       render(user, initial);
       markSeen(user);
     },

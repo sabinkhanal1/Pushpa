@@ -6,7 +6,7 @@
   <meta name="robots" content="noindex,nofollow">
   <meta name="theme-color" content="#101114">
   <title>Pushpa Chat · Admin</title>
-  <link rel="stylesheet" href="./admin.css">
+  <link rel="stylesheet" href="./admin.css?v=2">
 </head>
 <body>
   <main class="shell">
@@ -30,12 +30,12 @@
     <section id="setup-screen" class="setup-screen" hidden>
       <div class="setup-card">
         <div class="eyebrow">ADMIN ACCESS · FIRESTORE RULE</div>
-        <h1>One setup step</h1>
-        <p>Signed in as <strong id="setup-email"></strong>. Add this account’s UID as a document ID in the <code>chatAdmins</code> collection in Firestore.</p>
-        <div class="uid-line"><code id="setup-uid"></code><button id="copy-uid" class="button small quiet" type="button">Copy UID</button></div>
-        <p id="setup-message" class="setup-message" role="status"></p>
+        <h1>Dashboard access</h1>
+        <p>Signed in as <strong id="setup-email"></strong>.</p>
+        <p>The website admin account is <strong id="admin-email"></strong>. Only this verified Google account should be allowed to manage chat data.</p>
+        <p id="setup-message" class="setup-message" role="status">Checking access…</p>
         <button id="check-access" class="button primary" type="button">Check access again</button>
-        <p class="help">Do not create the document until you have added the matching admin rules described in FREE_ADMIN_SETUP.md.</p>
+        <p class="help">If you are using the admin account, add the rules from ADMIN_SETUP.md in Firebase Console → Firestore → Rules.</p>
       </div>
     </section>
 
@@ -73,6 +73,6 @@
     </form>
   </dialog>
 
-  <script type="module" src="./admin.js"></script>
+  <script type="module" src="./admin.js?v=2"></script>
 </body>
 </html>

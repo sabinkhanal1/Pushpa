@@ -63,6 +63,19 @@ service cloud.firestore {
       allow delete: if isAdmin();
     }
 
+    // Chat users can see only each other's public display names, not private account details.
+    match /chatPublicProfiles/{uid} {
+      allow read: if isAllowed();
+      allow create, update: if isAllowed()
+        && request.auth.uid == uid
+        && request.resource.data.uid == uid
+        && request.resource.data.keys().hasOnly(['uid', 'displayName', 'updatedAt'])
+        && request.resource.data.keys().hasAll(['uid', 'displayName'])
+        && request.resource.data.displayName is string
+        && request.resource.data.displayName.size() <= 80;
+      allow delete: if false;
+    }
+
     match /calls/{callId} {
       allow read: if isAllowed();
       allow create: if isAllowed()

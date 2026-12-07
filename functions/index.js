@@ -3,7 +3,7 @@ const { defineString } = require('firebase-functions/params');
 const { setGlobalOptions } = require('firebase-functions/v2');
 const { initializeApp } = require('firebase-admin/app');
 const { getAuth } = require('firebase-admin/auth');
-const { getFirestore, FieldPath } = require('firebase-admin/firestore');
+const { getFirestore } = require('firebase-admin/firestore');
 
 initializeApp();
 setGlobalOptions({ region: 'europe-west1', maxInstances: 3 });
@@ -54,7 +54,7 @@ exports.adminApi = onCall({ enforceAppCheck: false }, async (request) => {
 
     case 'listMessages': {
       const pageSize = Math.min(Math.max(Number(data.pageSize) || 30, 1), 50);
-      let query = db.collection('messages').orderBy('createdAt', 'desc').orderBy(FieldPath.documentId()).limit(pageSize);
+      let query = db.collection('messages').orderBy('createdAt', 'desc').limit(pageSize);
       if (typeof data.cursor === 'string' && data.cursor) {
         const cursor = await db.collection('messages').doc(data.cursor).get();
         if (!cursor.exists) throw new HttpsError('not-found', 'The message page cursor no longer exists.');

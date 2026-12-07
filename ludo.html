@@ -104,6 +104,27 @@
     #roll-btn:disabled { opacity: 0.4; cursor: not-allowed; }
     #status { min-height: 24px; font-size: 15px; text-align: center; padding: 0 8px; }
     .controls { display: flex; gap: 10px; }
+    .reaction-area { width: 100%; display: flex; flex-direction: column; align-items: center; gap: 6px; }
+    .reaction-label { font-size: 13px; opacity: .8; }
+    .reaction-row { display: flex; justify-content: center; flex-wrap: wrap; gap: 8px; }
+    .reaction-btn {
+      width: 42px; height: 42px; border: 1px solid #ffffff55; border-radius: 50%;
+      background: #ffffff20; color: #fff; font-size: 22px; cursor: pointer;
+      transition: transform .15s, background .15s;
+    }
+    .reaction-btn:hover { transform: scale(1.13); background: #ffffff38; }
+    .reaction-btn:disabled { opacity: .45; cursor: default; }
+    #reaction-toast {
+      position: fixed; left: 50%; top: max(72px, env(safe-area-inset-top)); z-index: 20;
+      transform: translateX(-50%); padding: 10px 18px; border-radius: 24px;
+      background: #fff; color: #4a0e2e; box-shadow: 0 8px 26px #0005;
+      font-size: 18px; font-weight: 700; text-align: center;
+      animation: reaction-pop .25s ease-out;
+    }
+    @keyframes reaction-pop { from { opacity: 0; transform: translate(-50%, -8px) scale(.9); } }
+    @media (max-width: 420px) {
+      .reaction-btn { width: 38px; height: 38px; font-size: 20px; }
+    }
 
     #end {
       position: fixed; inset: 0; z-index: 50; background: rgba(0,0,0,0.78);
@@ -138,6 +159,18 @@
       <button id="roll-btn" type="button">Roll</button>
     </div>
     <div id="status" role="status"></div>
+    <div class="reaction-area" id="reaction-area" hidden>
+      <div class="reaction-label">Send a quick reaction</div>
+      <div class="reaction-row" aria-label="Game reactions">
+        <button class="reaction-btn" type="button" data-emoji="😄" data-label="Happy" aria-label="Happy">😄</button>
+        <button class="reaction-btn" type="button" data-emoji="😢" data-label="Sad" aria-label="Sad">😢</button>
+        <button class="reaction-btn" type="button" data-emoji="😤" data-label="So close" aria-label="So close">😤</button>
+        <button class="reaction-btn" type="button" data-emoji="👏" data-label="Nice move" aria-label="Nice move">👏</button>
+        <button class="reaction-btn" type="button" data-emoji="❤️" data-label="Love" aria-label="Love">❤️</button>
+        <button class="reaction-btn" type="button" data-emoji="🎉" data-label="Celebrate" aria-label="Celebrate">🎉</button>
+      </div>
+    </div>
+    <div id="reaction-toast" role="status" hidden></div>
     <div class="controls"><button id="quit-btn" class="pill danger" type="button">End game</button></div>
   </div>
 
@@ -358,6 +391,11 @@
     let busy = false, skipTimer = null, inviteTimer = null;
     let rolling = false, lastRollsSeen = null;
     let lastPieces = null, resultShown = false, resultTimer;
+    const reactionArea = document.getElementById("reaction-area");
+    const reactionToast = document.getElementById("reaction-toast");
+    const seenReactionIds = { host: null, guest: null };
+    let reactionStateInitialized = false;
+    let reactionToastTimer = null;
 
     onAuthStateChanged(auth, async (user) => {
       if (!user) {
@@ -442,6 +480,7 @@
       renderPieces();
       showTokenEffects();
       updateControls();
+      updateReactionView();
 
       if (state.status === "finished") {
         const iWon = state.winner === mySide;
@@ -455,10 +494,10 @@
             playEffect(iWon ? "win" : "loss");
           }, delay);
         }
-        document.getElementById("end-icon").textContent = iWon ? "🎉" : "💖";
+        document.getElementById("end-icon").textContent = iWon ? "🎉" : "😢";
         document.getElementById("end-title").textContent = iWon
-          ? "You won!"
-          : shortName(state.winner === "host" ? state.hostName : state.guestName) + " won this time";
+          ? "You won! 🎉"
+          : shortName(state.winner === "host" ? state.hostName : state.guestName) + " won this time — next round is yours 💪";
       } else {
         clearTimeout(resultTimer);
         resultShown = false;
@@ -586,6 +625,50 @@
 
     // ---------- Buttons and status ----------
     const statusEl = document.getElementById("status");
+
+    document.querySelectorAll(".reaction-btn").forEach((button) => {
+      button.addEventListener("click", async () => {
+        if (!ref || !state || state.status !== "playing" || !mySide) return;
+        const id = Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+        button.disabled = true;
+        try {
+          await updateDoc(ref, {
+            [mySide + "Reaction"]: {
+              id,
+              emoji: button.dataset.emoji,
+              label: button.dataset.label,
+              sentAt: Date.now()
+            }
+          });
+        } catch {
+          statusEl.textContent = "Could not send that reaction. Try again.";
+        } finally {
+          button.disabled = false;
+        }
+      });
+    });
+
+    function updateReactionView() {
+      reactionArea.hidden = state.status !== "playing" || !mySide;
+      if (!reactionStateInitialized) {
+        seenReactionIds.host = state.hostReaction?.id || null;
+        seenReactionIds.guest = state.guestReaction?.id || null;
+        reactionStateInitialized = true;
+        return;
+      }
+      for (const side of ["host", "guest"]) {
+        const reaction = state[side + "Reaction"];
+        const id = reaction?.id || null;
+        if (id && id !== seenReactionIds[side] && side !== mySide) {
+          reactionToast.textContent = shortName(side === "host" ? state.hostName : state.guestName) +
+            " " + reaction.emoji + " " + (reaction.label || "");
+          reactionToast.hidden = false;
+          clearTimeout(reactionToastTimer);
+          reactionToastTimer = setTimeout(() => { reactionToast.hidden = true; }, 2400);
+        }
+        seenReactionIds[side] = id;
+      }
+    }
 
     function updateControls() {
       const myTurn = state.status === "playing" && state.turn === mySide;

@@ -1,0 +1,96 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isAllowed() {
+      return request.auth != null
+        && request.auth.token.email_verified == true
+        && request.auth.token.email in ['sabinkhanal809@gmail.com', 'huntersabin22@gmail.com'];
+    }
+
+    function isAdmin() {
+      return request.auth != null
+        && request.auth.token.email_verified == true
+        && request.auth.token.email == 'sabinkhanal809@gmail.com';
+    }
+
+    match /messages/{msg} {
+      allow read: if isAllowed();
+
+      allow create: if isAllowed()
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.seen == false
+        && (
+          (request.resource.data.type == 'text'
+            && request.resource.data.text is string
+            && request.resource.data.text.size() < 1000)
+          ||
+          (request.resource.data.type == 'image'
+            && request.resource.data.image is string
+            && request.resource.data.image.size() < 900000)
+          ||
+          (request.resource.data.type == 'audio'
+            && request.resource.data.audio is string
+            && request.resource.data.audio.size() < 900000)
+          ||
+          (request.resource.data.type == 'call'
+            && request.resource.data.mode in ['audio', 'video']
+            && request.resource.data.outcome in ['completed', 'missed', 'declined']
+            && request.resource.data.duration is int
+            && request.resource.data.callerUid is string)
+        );
+
+      allow update: if isAllowed()
+        && resource.data.uid != request.auth.uid
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['seen', 'seenAt']);
+
+      allow update, delete: if isAdmin();
+    }
+
+    match /chatUsers/{uid} {
+      allow get: if isAdmin() || (isAllowed() && request.auth.uid == uid);
+      allow list: if isAdmin();
+
+      allow create, update: if isAllowed()
+        && request.auth.uid == uid
+        && request.resource.data.uid == uid
+        && request.resource.data.email == request.auth.token.email
+        && request.resource.data.keys().hasOnly([
+          'uid', 'email', 'displayName', 'photoURL', 'providers',
+          'createdAt', 'authLastSignInAt', 'lastChatAccessAt'
+        ]);
+
+      allow delete: if isAdmin();
+    }
+
+    match /calls/{callId} {
+      allow read: if isAllowed();
+      allow create: if isAllowed()
+        && request.resource.data.callerUid == request.auth.uid
+        && request.resource.data.status == 'ringing';
+      allow update: if isAllowed();
+
+      match /candidates/{c} {
+        allow read, create: if isAllowed();
+      }
+    }
+
+    match /games/{gameId} {
+      allow read: if isAllowed();
+      allow create: if isAllowed()
+        && request.resource.data.hostUid == request.auth.uid
+        && request.resource.data.status == 'invited';
+      allow update: if isAllowed();
+    }
+
+    match /typing/{uid} {
+      allow read: if isAllowed();
+      allow write: if isAllowed() && request.auth.uid == uid;
+    }
+
+    match /locations/{uid} {
+      allow read: if isAllowed();
+      allow write: if isAllowed() && request.auth.uid == uid;
+    }
+  }
+}

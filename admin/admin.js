@@ -168,7 +168,10 @@ function renderMessages() {
   const list = el('messages-list'); list.replaceChildren();
   if (!state.messages.length) { list.append(make('div', 'empty', 'No chat messages found.')); return; }
   for (const message of state.messages) {
-    const name = personName(message.uid);
+    const isCall = message.type === 'call';
+    const name = isCall
+      ? personName(message.callerUid, message.callerName || personName(message.uid, message.senderName))
+      : personName(message.uid, message.senderName);
     const row = make('article', 'message-row');
     const avatar = make('div', 'message-avatar', name.slice(0,1).toUpperCase());
     const content = make('div', 'message-content');
@@ -177,7 +180,7 @@ function renderMessages() {
     if (message.type === 'audio') preview = 'Voice message';
     if (message.type === 'call') preview = (message.mode === 'video' ? 'Video' : 'Voice') + ' call · ' + callResult(message.outcome);
     const top = make('div', 'message-top');
-    top.append(make('span', 'sender', name), make('span', 'message-kind', message.type || 'text'), make('span', 'message-time', dateText(message.createdAt)));
+    top.append(make('span', 'sender', isCall ? 'Started by ' + name : name), make('span', 'message-kind', message.type || 'text'), make('span', 'message-time', dateText(message.createdAt)));
     content.append(top, make('div', 'message-preview', preview || '(empty message)'));
     const actions = make('div', 'message-actions');
     const edit = make('button', 'icon-button', '✎'); edit.type='button'; edit.title='Edit message'; edit.setAttribute('aria-label','Edit message'); edit.addEventListener('click',()=>openEditor(message.id));
@@ -189,7 +192,7 @@ function renderCalls() {
   const body = el('calls-body'); body.replaceChildren();
   if (!state.calls.length) { emptyRow(body,5,'No saved call history yet.'); return; }
   for (const call of state.calls) {
-    const name = personName(call.callerUid, personName(call.uid));
+    const name = personName(call.callerUid, call.callerName || personName(call.uid, call.senderName));
     const mode = call.mode === 'video' ? 'Video call' : 'Voice call';
     const duration = call.outcome === 'completed' ? formatDuration(call.duration) : '—';
     const row = make('tr');
@@ -202,7 +205,7 @@ function renderLiveCalls() {
   if(!state.liveCalls.length){emptyRow(body,4,'No call connection records found.');return;}
   for(const call of state.liveCalls){
     const row=make('tr');
-    row.append(make('td','',personName(call.callerUid)),make('td','',call.mode==='video'?'Video':'Voice'),statusCell(call.status),make('td','',dateText(call.createdAt)));
+    row.append(make('td','',personName(call.callerUid,call.callerName)),make('td','',call.mode==='video'?'Video':'Voice'),statusCell(call.status),make('td','',dateText(call.createdAt)));
     body.append(row);
   }
 }

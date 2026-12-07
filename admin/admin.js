@@ -1,5 +1,5 @@
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js';
-import { getAuth, GoogleAuthProvider, onAuthStateChanged, signInWithRedirect, signOut } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js';
+import { getAuth, GoogleAuthProvider, onAuthStateChanged, signInWithPopup, signOut } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js';
 import {
   getFirestore, collection, doc, getDoc, getDocs, query, orderBy, limit, startAfter,
   updateDoc, deleteDoc
@@ -33,7 +33,10 @@ function showNotice(message) {
 }
 function explain(error) {
   if (error?.code === 'permission-denied') return 'Firestore rules have not granted access to this data. Check the published rules.';
-  return error?.message || 'Something went wrong. Check the rules and try again.';
+  if (error?.code === 'auth/popup-blocked') return 'Your browser blocked the Google sign-in window. Allow pop-ups for this site, then try again.';
+  if (error?.code === 'auth/popup-closed-by-user') return 'The Google sign-in window closed before login finished. Try again and complete the sign-in.';
+  if (error?.code === 'auth/unauthorized-domain') return 'This website domain is not allowed in Firebase Authentication. Add it under Authentication → Settings → Authorized domains.';
+  return error?.message || 'Google sign-in failed. Please try again.';
 }
 function dateText(value) {
   if (!value) return '—';
@@ -60,7 +63,7 @@ el('google-sign-in').addEventListener('click', async () => {
   button.textContent = 'Opening Google sign-in…';
   const provider = new GoogleAuthProvider();
   provider.setCustomParameters({ prompt: 'select_account' });
-  try { await signInWithRedirect(auth, provider); }
+  try { await signInWithPopup(auth, provider); }
   catch (error) {
     el('sign-in-error').textContent = explain(error);
     button.disabled = false;

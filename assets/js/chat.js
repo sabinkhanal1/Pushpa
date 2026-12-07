@@ -233,6 +233,7 @@ function resetChatView() {
 onAuthStateChanged(auth, (user) => {
   currentUser = user;
   if (!user) {
+    profileSavedForUid = null;
     if (unsubscribe) unsubscribe();
     if (unsubTyping) { unsubTyping(); unsubTyping = null; }
     stopTyping();

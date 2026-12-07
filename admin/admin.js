@@ -1,7 +1,7 @@
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js';
 import { getAuth, GoogleAuthProvider, onAuthStateChanged, signInWithPopup, signOut } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js';
 import {
-  getFirestore, collection, doc, getDocs, query, orderBy, limit, startAfter,
+  getFirestore, collection, doc, getDoc, getDocs, query, orderBy, limit, startAfter,
   updateDoc, deleteDoc
 } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
 
@@ -18,7 +18,7 @@ const auth = getAuth(app);
 const db = getFirestore(app);
 const el = (id) => document.getElementById(id);
 const ADMIN_EMAIL = 'sabinkhanal809@gmail.com';
-const state = { user: null, userCursor: null, messageCursor: null, users: [], messages: [], busy: false };
+const state = { user: null, userCursor: null, messageCursor: null, users: [], messages: [], calls: [], liveCalls: [], games: [], locations: [], busy: false };
 const editableFields = new Set(['type', 'text', 'image', 'audio', 'seen', 'mode', 'outcome', 'duration']);
 
 function make(tag, className, value) {
@@ -32,7 +32,7 @@ function showNotice(message) {
   el('notice').hidden = !message;
 }
 function explain(error) {
-  if (error?.code === 'permission-denied') return 'Firestore rules have not granted this admin account access yet. Follow ADMIN_SETUP.md.';
+  if (error?.code === 'permission-denied') return 'Firestore rules have not granted access to this data. Check the published rules.';
   return error?.message || 'Something went wrong. Check the rules and try again.';
 }
 function dateText(value) {
@@ -40,6 +40,17 @@ function dateText(value) {
   const date = value.toDate ? value.toDate() : new Date(value);
   if (Number.isNaN(date.getTime())) return '—';
   return new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' }).format(date);
+}
+function profileFor(uid) { return state.users.find((item) => item.uid === uid); }
+function personName(uid, fallback) {
+  const profile = profileFor(uid);
+  return profile?.displayName || fallback || (uid ? 'User ' + uid.slice(0, 7) : 'Unknown');
+}
+function callResult(value) {
+  return ({ completed: 'Answered', missed: 'Missed', declined: 'Declined' })[value] || value || 'Unknown';
+}
+function gameStatus(value) {
+  return ({ invited: 'Invitation sent', playing: 'In progress', completed: 'Finished', cancelled: 'Cancelled', declined: 'Declined' })[value] || value || 'Unknown';
 }
 
 el('google-sign-in').addEventListener('click', async () => {
@@ -52,8 +63,9 @@ el('google-sign-in').addEventListener('click', async () => {
 el('sign-out').addEventListener('click', () => signOut(auth));
 el('check-access').addEventListener('click', () => checkAccess());
 el('refresh').addEventListener('click', () => loadDashboard(true));
-el('more-users').addEventListener('click', () => loadUsers(true));
-el('more-messages').addEventListener('click', () => loadMessages(true));
+el('more-messages').addEventListener('click', () => loadMoreMessages());
+document.querySelectorAll('.tab').forEach((tab) => tab.addEventListener('click', () => switchView(tab.dataset.view)));
+document.querySelectorAll('[data-open-view]').forEach((button) => button.addEventListener('click', () => switchView(button.dataset.openView)));
 
 onAuthStateChanged(auth, async (user) => {
   state.user = user;
@@ -64,23 +76,24 @@ onAuthStateChanged(auth, async (user) => {
   el('dashboard').hidden = true;
   if (user) await checkAccess();
 });
-
 async function checkAccess() {
   const user = state.user;
   if (!user) return;
   el('setup-email').textContent = user.email || 'Signed in with Google';
-  el('admin-email').textContent = ADMIN_EMAIL;
   el('setup-screen').hidden = false;
   el('dashboard').hidden = true;
   if ((user.email || '').toLowerCase() !== ADMIN_EMAIL.toLowerCase()) {
-    el('setup-message').textContent = 'This account is not the dashboard administrator. Sign out and choose the admin Google account.';
+    el('setup-message').textContent = 'This account is not the dashboard administrator. Sign out and choose the approved admin Google account.';
     return;
   }
   el('setup-screen').hidden = true;
   el('dashboard').hidden = false;
   await loadDashboard(true);
 }
-
+function switchView(name) {
+  document.querySelectorAll('.tab').forEach((tab) => tab.classList.toggle('active', tab.dataset.view === name));
+  document.querySelectorAll('.view').forEach((view) => { view.hidden = view.id !== 'view-' + name; });
+}
 async function loadDashboard(reset) {
   if (state.busy) return;
   state.busy = true;
@@ -88,140 +101,230 @@ async function loadDashboard(reset) {
   if (reset) {
     state.userCursor = null;
     state.messageCursor = null;
-    state.users = [];
-    state.messages = [];
+    state.users = []; state.messages = []; state.calls = [];
+    state.liveCalls = []; state.games = []; state.locations = [];
   }
   el('refresh').disabled = true;
   try {
-    await Promise.all([loadUsers(false), loadMessages(false)]);
-  } catch (error) { showNotice(explain(error)); }
-  finally {
+    const [usersSnap, messagesSnap, callsSnap, gamesSnap, locationsSnap] = await Promise.all([
+      getDocs(query(collection(db, 'chatUsers'), orderBy('lastChatAccessAt', 'desc'), limit(100))),
+      getDocs(query(collection(db, 'messages'), orderBy('createdAt', 'desc'), limit(50))),
+      getDocs(query(collection(db, 'calls'), orderBy('createdAt', 'desc'), limit(50))),
+      getDocs(query(collection(db, 'games'), orderBy('createdAt', 'desc'), limit(50))),
+      getDocs(collection(db, 'locations'))
+    ]);
+    state.users = usersSnap.docs.map((item) => ({ uid: item.id, ...item.data() }));
+    state.messages = messagesSnap.docs.map((item) => ({ id: item.id, ...item.data() }));
+    state.calls = state.messages.filter((item) => item.type === 'call');
+    state.liveCalls = callsSnap.docs.map((item) => ({ id: item.id, ...item.data() }));
+    state.games = gamesSnap.docs.map((item) => ({ id: item.id, ...item.data() }));
+    state.locations = locationsSnap.docs.map((item) => ({ uid: item.id, ...item.data() }));
+    renderAll();
+  } catch (error) {
+    showNotice(explain(error));
+  } finally {
     state.busy = false;
     el('refresh').disabled = false;
   }
 }
-
-async function loadUsers(append) {
-  let q = query(collection(db, 'chatUsers'), orderBy('lastChatAccessAt', 'desc'), limit(30));
-  if (append && state.userCursor) q = query(collection(db, 'chatUsers'), orderBy('lastChatAccessAt', 'desc'), startAfter(state.userCursor), limit(30));
-  const result = await getDocs(q);
-  const docs = result.docs;
-  state.userCursor = docs.length === 30 ? docs[docs.length - 1] : null;
-  const profiles = docs.map((item) => ({ uid: item.id, ...item.data() }));
-  state.users = append ? [...state.users, ...profiles] : profiles;
-  el('account-count').textContent = String(state.users.length);
-  el('more-users').hidden = !state.userCursor;
-  renderUsers();
+function renderAll() {
+  el('people-count').textContent = String(state.users.length);
+  el('messages-count').textContent = String(state.messages.length);
+  el('calls-count').textContent = String(state.calls.length);
+  el('games-count').textContent = String(state.games.length);
+  renderPeople();
+  renderMessages();
+  renderCalls();
+  renderLiveCalls();
+  renderGames();
+  renderLocations();
+  renderOverview();
 }
-function renderUsers() {
-  const body = el('users-body');
-  body.replaceChildren();
-  if (!state.users.length) {
-    const row = make('tr'); const cell = make('td', 'empty', 'No chat profiles yet. Accounts appear after they next open the chat.'); cell.colSpan = 5; row.append(cell); body.append(row); return;
-  }
+function renderPeople() {
+  const body = el('people-body'); body.replaceChildren();
+  if (!state.users.length) { emptyRow(body, 5, 'No profiles yet. Each person appears after opening the updated chat page.'); return; }
   for (const user of state.users) {
     const row = make('tr');
-    const personCell = make('td'); const person = make('div', 'person');
-    const avatar = make('img', 'avatar'); avatar.alt = ''; avatar.src = user.photoURL || 'data:image/svg+xml,%3Csvg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"%3E%3Ccircle cx="16" cy="16" r="16" fill="%2334353b"/%3E%3C/svg%3E';
-    const details = make('div');
-    details.append(make('div', 'person-name', user.displayName || 'Unnamed account'), make('div', 'person-email', user.email || 'No email address'));
-    person.append(avatar, details); personCell.append(person);
-    const providers = make('td', '', (user.providers || []).join(', ') || 'Unknown');
-    const last = make('td', '', dateText(user.authLastSignInAt));
-    const created = make('td', '', dateText(user.createdAt));
-    const status = make('td'); status.append(make('span', 'badge', 'Chat account'));
-    row.append(personCell, providers, last, created, status); body.append(row);
+    const person = make('td'); const info = make('div', 'person');
+    const avatar = make('img', 'avatar'); avatar.alt = ''; avatar.src = user.photoURL || 'data:image/svg+xml,%3Csvg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"%3E%3Ccircle cx="16" cy="16" r="16" fill="%23eaf2ff"/%3E%3C/svg%3E';
+    const names = make('div'); names.append(make('div', 'person-name', user.displayName || 'Unnamed account'), make('div', 'person-email', user.uid));
+    info.append(avatar, names); person.append(info);
+    row.append(person, make('td', '', user.email || '—'), make('td', '', (user.providers || []).join(', ') || 'Google'), make('td', '', dateText(user.authLastSignInAt)), make('td', '', dateText(user.createdAt)));
+    body.append(row);
   }
 }
-
-async function loadMessages(append) {
-  let q = query(collection(db, 'messages'), orderBy('createdAt', 'desc'), limit(30));
-  if (append && state.messageCursor) q = query(collection(db, 'messages'), orderBy('createdAt', 'desc'), startAfter(state.messageCursor), limit(30));
-  const result = await getDocs(q);
-  const docs = result.docs;
-  state.messageCursor = docs.length === 30 ? docs[docs.length - 1] : null;
-  const messages = docs.map((item) => {
-    const message = item.data();
-    const type = message.type || 'text';
-    let preview = '';
-    if (type === 'text') preview = String(message.text || '').slice(0, 180);
-    else if (type === 'image') preview = 'Photo attachment';
-    else if (type === 'audio') preview = 'Voice message';
-    else if (type === 'call') preview = (message.mode || 'voice') + ' call · ' + (message.outcome || 'unknown result');
-    else preview = 'Message record';
-    return { id: item.id, uid: message.uid || '', type, preview, createdAt: message.createdAt, seen: message.seen === true };
-  });
-  state.messages = append ? [...state.messages, ...messages] : messages;
-  el('message-count').textContent = String(state.messages.length);
-  el('more-messages').hidden = !state.messageCursor;
-  renderMessages();
-}
 function renderMessages() {
-  const list = el('messages-list');
-  list.replaceChildren();
+  const list = el('messages-list'); list.replaceChildren();
   if (!state.messages.length) { list.append(make('div', 'empty', 'No chat messages found.')); return; }
-  const usersById = new Map(state.users.map((user) => [user.uid, user]));
   for (const message of state.messages) {
-    const sender = usersById.get(message.uid);
-    const name = sender?.displayName || (message.uid ? 'User ' + message.uid.slice(0, 7) : 'Unknown sender');
+    const name = personName(message.uid);
     const row = make('article', 'message-row');
-    const avatar = make('div', 'message-avatar', name.slice(0, 1).toUpperCase());
+    const avatar = make('div', 'message-avatar', name.slice(0,1).toUpperCase());
     const content = make('div', 'message-content');
+    let preview = message.text || '';
+    if (message.type === 'image') preview = 'Photo attachment';
+    if (message.type === 'audio') preview = 'Voice message';
+    if (message.type === 'call') preview = (message.mode === 'video' ? 'Video' : 'Voice') + ' call · ' + callResult(message.outcome);
     const top = make('div', 'message-top');
-    top.append(make('span', 'sender', name), make('span', 'message-kind', message.type), make('span', 'message-time', dateText(message.createdAt)));
-    content.append(top, make('div', 'message-preview', message.preview || '(empty message)'));
+    top.append(make('span', 'sender', name), make('span', 'message-kind', message.type || 'text'), make('span', 'message-time', dateText(message.createdAt)));
+    content.append(top, make('div', 'message-preview', preview || '(empty message)'));
     const actions = make('div', 'message-actions');
-    const edit = make('button', 'icon-button', '✎'); edit.type = 'button'; edit.title = 'Edit message'; edit.setAttribute('aria-label', 'Edit message');
-    edit.addEventListener('click', () => openEditor(message.id));
-    const remove = make('button', 'icon-button delete', '⌫'); remove.type = 'button'; remove.title = 'Delete message'; remove.setAttribute('aria-label', 'Delete message');
-    remove.addEventListener('click', () => removeMessage(message.id));
+    const edit = make('button', 'icon-button', '✎'); edit.type='button'; edit.title='Edit message'; edit.setAttribute('aria-label','Edit message'); edit.addEventListener('click',()=>openEditor(message.id));
+    const remove = make('button', 'icon-button delete', '⌫'); remove.type='button'; remove.title='Delete message'; remove.setAttribute('aria-label','Delete message'); remove.addEventListener('click',()=>removeMessage(message.id));
     actions.append(edit, remove); row.append(avatar, content, actions); list.append(row);
   }
 }
-
-async function openEditor(id) {
-  el('edit-error').textContent = '';
-  el('save-message').disabled = true;
-  try {
-    const snapshot = await getDoc(doc(db, 'messages', id));
-    if (!snapshot.exists()) throw new Error('Message no longer exists.');
-    const source = snapshot.data();
-    const editable = {};
-    for (const field of editableFields) if (field in source) editable[field] = source[field];
-    el('dialog-id').textContent = id;
-    el('message-json').value = JSON.stringify(editable, null, 2);
-    el('edit-dialog').showModal();
-    el('save-message').dataset.id = id;
-  } catch (error) { showNotice(explain(error)); }
-  finally { el('save-message').disabled = false; }
-}
-el('save-message').addEventListener('click', async () => {
-  const button = el('save-message');
-  el('edit-error').textContent = '';
-  let changes;
-  try { changes = JSON.parse(el('message-json').value); }
-  catch { el('edit-error').textContent = 'The editor needs valid JSON.'; return; }
-  if (!changes || Array.isArray(changes) || typeof changes !== 'object') { el('edit-error').textContent = 'Enter a JSON object of editable fields.'; return; }
-  const patch = {};
-  for (const [field, value] of Object.entries(changes)) {
-    if (!editableFields.has(field)) { el('edit-error').textContent = 'Field "' + field + '" is locked or unsupported.'; return; }
-    patch[field] = value;
+function renderCalls() {
+  const body = el('calls-body'); body.replaceChildren();
+  if (!state.calls.length) { emptyRow(body,5,'No saved call history yet.'); return; }
+  for (const call of state.calls) {
+    const name = personName(call.callerUid, personName(call.uid));
+    const mode = call.mode === 'video' ? 'Video call' : 'Voice call';
+    const duration = call.outcome === 'completed' ? formatDuration(call.duration) : '—';
+    const row = make('tr');
+    row.append(make('td','',name),make('td','',mode),make('td','',callResult(call.outcome)),make('td','',duration),make('td','',dateText(call.createdAt)));
+    body.append(row);
   }
-  if (!Object.keys(patch).length) { el('edit-error').textContent = 'There are no changes to save.'; return; }
-  button.disabled = true;
+}
+function renderLiveCalls() {
+  const body=el('live-calls-body'); body.replaceChildren();
+  if(!state.liveCalls.length){emptyRow(body,4,'No call connection records found.');return;}
+  for(const call of state.liveCalls){
+    const row=make('tr');
+    row.append(make('td','',personName(call.callerUid)),make('td','',call.mode==='video'?'Video':'Voice'),statusCell(call.status),make('td','',dateText(call.createdAt)));
+    body.append(row);
+  }
+}
+function renderGames() {
+  const body=el('games-body'); body.replaceChildren();
+  if(!state.games.length){emptyRow(body,5,'No Ludo game records found.');return;}
+  for(const game of state.games){
+    const players=(game.hostName||personName(game.hostUid,'Host'))+(game.guestName?' · '+game.guestName:(game.guestUid?' · '+personName(game.guestUid,'Guest'):' · Waiting for player'));
+    const winner=game.winner ? (typeof game.winner==='string'?personName(game.winner,game.winner):String(game.winner)) : '—';
+    const updated=game.updatedAt||game.lastMoveAt||game.createdAt;
+    const row=make('tr');
+    row.append(make('td','',players),statusCell(gameStatus(game.status)),make('td','',winner),make('td','',dateText(updated)),make('td','',dateText(game.createdAt)));
+    body.append(row);
+  }
+}
+function renderLocations() {
+  const list=el('locations-list'); list.replaceChildren();
+  if(!state.locations.length){list.append(make('div','empty','No location records saved.'));return;}
+  for(const place of state.locations){
+    const profile=profileFor(place.uid);
+    const name=profile?.displayName||place.name||personName(place.uid);
+    const card=make('article','location-card');
+    const head=make('div','location-head');
+    const person=make('div'); person.append(make('div','location-name',name),make('div','location-email',profile?.email||''));
+    const sharing=make('span','badge '+(place.sharing===true?'green':'gray'),place.sharing===true?'Sharing now':'Not sharing');
+    head.append(person,sharing); card.append(head);
+    if(place.sharing===true && typeof place.lat==='number' && typeof place.lng==='number'){
+      const details=make('div','location-details','Last shared '+dateText(place.updatedAt)+' · Accuracy about '+(place.accuracy||'—')+' metres');
+      const map=make('a','map-link','Open this shared location on map ↗');
+      map.href='https://maps.google.com/?q='+encodeURIComponent(place.lat+','+place.lng);
+      map.target='_blank'; map.rel='noopener noreferrer';
+      card.append(details,map);
+    }else{
+      card.append(make('div','location-details','This person is not sharing a live location. Last update: '+dateText(place.updatedAt)+'. Coordinates are hidden while sharing is off.'));
+    }
+    list.append(card);
+  }
+}
+function renderOverview() {
+  compactList('overview-messages',state.messages.slice(0,4).map((message)=>({
+    title:personName(message.uid),
+    subtitle:dateText(message.createdAt),
+    preview:message.type==='text'?message.text:(message.type==='image'?'Photo':message.type==='audio'?'Voice message':message.type==='call'?'Call · '+callResult(message.outcome):message.type)
+  })));
+  compactList('overview-locations',state.locations.map((place)=>({
+    title:profileFor(place.uid)?.displayName||place.name||personName(place.uid),
+    subtitle:place.sharing===true?'Sharing now':'Not sharing',
+    preview:dateText(place.updatedAt)
+  })));
+  compactList('overview-games',state.games.slice(0,4).map((game)=>({
+    title:(game.hostName||personName(game.hostUid,'Host'))+(game.guestName?' · '+game.guestName:''),
+    subtitle:gameStatus(game.status),
+    preview:dateText(game.updatedAt||game.createdAt)
+  })));
+  compactList('overview-calls',state.calls.slice(0,4).map((call)=>({
+    title:call.mode==='video'?'Video call':'Voice call',
+    subtitle:callResult(call.outcome),
+    preview:dateText(call.createdAt)
+  })));
+}
+function compactList(id,items) {
+  const root=el(id); root.replaceChildren();
+  if(!items.length){root.append(make('div','empty','Nothing saved here yet.'));return;}
+  for(const item of items){
+    const row=make('div','compact-row');
+    const main=make('div','compact-main');main.append(make('div','compact-title',item.title||'—'),make('div','compact-sub',item.subtitle||''));
+    row.append(main,make('div','compact-preview',item.preview||''));root.append(row);
+  }
+}
+function statusCell(status) {
+  const cls=status==='active'||status==='playing'||status==='completed'?'green':status==='ringing'||status==='invited'?'orange':'gray';
+  return make('td').appendChild(make('span','badge '+cls,gameStatus(status)));
+}
+function emptyRow(body,columns,text) {
+  const row=make('tr');const cell=make('td','empty',text);cell.colSpan=columns;row.append(cell);body.append(row);
+}
+function formatDuration(seconds) {
+  const total=Math.max(0,Math.round(Number(seconds)||0));
+  const minutes=Math.floor(total/60), secs=total%60;
+  return minutes+':'+String(secs).padStart(2,'0');
+}
+async function loadMoreMessages() {
   try {
-    await updateDoc(doc(db, 'messages', button.dataset.id), patch);
-    el('edit-dialog').close();
-    await loadMessages(false);
-    showNotice('Message saved to Firestore.');
-  } catch (error) { el('edit-error').textContent = explain(error); }
-  finally { button.disabled = false; }
+    const last=state.messages[state.messages.length-1];
+    if(!last)return;
+    const cursor=await getDoc(doc(db,'messages',last.id));
+    if(!cursor.exists())return;
+    const result=await getDocs(query(collection(db,'messages'),orderBy('createdAt','desc'),startAfter(cursor),limit(50)));
+    const more=result.docs.map((item)=>({id:item.id,...item.data()}));
+    state.messages=[...state.messages,...more];
+    state.calls=state.messages.filter((item)=>item.type==='call');
+    el('more-messages').hidden=more.length<50;
+    renderAll();
+  } catch(error){showNotice(explain(error));}
+}
+async function openEditor(id) {
+  el('edit-error').textContent='';
+  el('save-message').disabled=true;
+  try {
+    const snap=await getDoc(doc(db,'messages',id));
+    if(!snap.exists())throw new Error('Message no longer exists.');
+    const source=snap.data(), editable={};
+    for(const field of editableFields)if(field in source)editable[field]=source[field];
+    el('dialog-id').textContent=id;
+    el('message-json').value=JSON.stringify(editable,null,2);
+    el('edit-dialog').showModal();
+    el('save-message').dataset.id=id;
+  } catch(error){showNotice(explain(error));}
+  finally{el('save-message').disabled=false;}
+}
+el('save-message').addEventListener('click',async()=>{
+  const button=el('save-message');el('edit-error').textContent='';
+  let changes;
+  try{changes=JSON.parse(el('message-json').value);}
+  catch{el('edit-error').textContent='Enter valid JSON.';return;}
+  if(!changes||Array.isArray(changes)||typeof changes!=='object'){el('edit-error').textContent='Enter a JSON object of editable fields.';return;}
+  const patch={};
+  for(const [field,value] of Object.entries(changes)){
+    if(!editableFields.has(field)){el('edit-error').textContent='This field cannot be edited.';return;}
+    patch[field]=value;
+  }
+  if(!Object.keys(patch).length){el('edit-error').textContent='There are no changes to save.';return;}
+  button.disabled=true;
+  try{await updateDoc(doc(db,'messages',button.dataset.id),patch);el('edit-dialog').close();await loadDashboard(true);showNotice('Message saved.');}
+  catch(error){el('edit-error').textContent=explain(error);}
+  finally{button.disabled=false;}
 });
 async function removeMessage(id) {
-  if (!window.confirm('Delete this message from Firestore? This cannot be undone.')) return;
-  try {
-    await deleteDoc(doc(db, 'messages', id));
-    await loadMessages(false);
-    showNotice('Message deleted from Firestore.');
-  } catch (error) { showNotice(explain(error)); }
+  if(!window.confirm('Delete this message from Firebase? This cannot be undone.'))return;
+  try{await deleteDoc(doc(db,'messages',id));await loadDashboard(true);showNotice('Message deleted.');}
+  catch(error){showNotice(explain(error));}
+}
+function switchView(name) {
+  document.querySelectorAll('.tab').forEach((tab)=>tab.classList.toggle('active',tab.dataset.view===name));
+  document.querySelectorAll('.view').forEach((view)=>{view.hidden=view.id!=='view-'+name;});
 }

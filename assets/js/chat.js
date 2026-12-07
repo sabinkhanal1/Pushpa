@@ -32,6 +32,13 @@ extraStyle.textContent = `
     color: #fff;
     border-radius: 16px;
   }
+  .msg-sender {
+    display: block; margin-bottom: 2px; font-size: 11px; line-height: 1.2;
+    font-weight: 700; opacity: .78; letter-spacing: .01em;
+  }
+  .mine .msg-sender { color: #ffe3ec; opacity: .95; }
+  .theirs .msg-sender { color: #a61e4d; }
+  .msg.call-log .msg-sender { margin-bottom: 4px; color: #ffd6e2; opacity: .95; }
   .msg.call-log .call-main { font-size: 14.5px; font-weight: 600; }
   .msg.call-log .call-main.missed { color: #ffb4c0; }
   .msg.call-log .call-sub { font-size: 12.5px; opacity: 0.85; margin-top: 2px; }
@@ -76,9 +83,11 @@ const recTime = document.getElementById("rec-time");
 const lightbox = document.getElementById("lightbox");
 
 let unsubscribe = null;
+let unsubscribePublicProfiles = null;
+let publicNames = new Map();
 let lastDocs = [];
 let currentUser = null;
-const rendered = new Map();   // message id -> { time, tick }
+const rendered = new Map();   // message id -> bubble details
 let lastDayShown = "";
 let firstRender = true;
 let hasLoaded = false;
@@ -234,7 +243,9 @@ onAuthStateChanged(auth, (user) => {
   currentUser = user;
   if (!user) {
     profileSavedForUid = null;
-    if (unsubscribe) unsubscribe();
+    if (unsubscribe) { unsubscribe(); unsubscribe = null; }
+    if (unsubscribePublicProfiles) { unsubscribePublicProfiles(); unsubscribePublicProfiles = null; }
+    publicNames = new Map();
     if (unsubTyping) { unsubTyping(); unsubTyping = null; }
     stopTyping();
     showTyping(false);
@@ -247,6 +258,7 @@ onAuthStateChanged(auth, (user) => {
   loginBox.hidden = true;
   chatBox.hidden = false;
   listenForMessages(user);
+  listenForPublicProfiles(user);
   listenTyping(user);
 });
 
@@ -254,6 +266,7 @@ onAuthStateChanged(auth, (user) => {
 function saveChatProfile(user) {
   if (profileSavedForUid === user.uid) return;
   profileSavedForUid = user.uid;
+  const displayName = user.displayName || user.email?.split("@")[0] || "Google user";
   const createdAt = user.metadata?.creationTime ? new Date(user.metadata.creationTime) : null;
   const lastSignInAt = user.metadata?.lastSignInTime ? new Date(user.metadata.lastSignInTime) : null;
   setDoc(doc(db, "chatUsers", user.uid), {
@@ -266,6 +279,46 @@ function saveChatProfile(user) {
     authLastSignInAt: lastSignInAt,
     lastChatAccessAt: serverTimestamp()
   }, { merge: true }).catch(() => { profileSavedForUid = null; });
+  setDoc(doc(db, "chatPublicProfiles", user.uid), {
+    uid: user.uid,
+    displayName,
+    updatedAt: serverTimestamp()
+  }, { merge: true }).catch((error) => console.warn("Chat name profile could not be saved.", error));
+}
+
+function listenForPublicProfiles(user) {
+  if (unsubscribePublicProfiles) unsubscribePublicProfiles();
+  unsubscribePublicProfiles = onSnapshot(
+    collection(db, "chatPublicProfiles"),
+    (snapshot) => {
+      publicNames = new Map(snapshot.docs.map((item) => [item.id, item.data().displayName]));
+      refreshSenderLabels(user);
+    },
+    (error) => console.warn("Chat names are unavailable until Firestore Rules are updated.", error)
+  );
+}
+
+function messageAuthorName(message, user) {
+  if (message.type === "call") {
+    return message.callerName
+      || publicNames.get(message.callerUid)
+      || (message.callerUid === user.uid ? user.displayName : "")
+      || "Chat partner";
+  }
+  return message.senderName
+    || publicNames.get(message.uid)
+    || (message.uid === user.uid ? user.displayName : "")
+    || "Chat partner";
+}
+
+function refreshSenderLabels(user) {
+  lastDocs.forEach((item) => {
+    const record = rendered.get(item.id);
+    if (!record?.senderLabel) return;
+    const message = item.data();
+    const name = messageAuthorName(message, user);
+    record.senderLabel.textContent = message.type === "call" ? "Started by " + name : name;
+  });
 }
 
 // ---------- Real-time messages ----------
@@ -345,6 +398,11 @@ function buildBubble(m, isMine, myUid) {
     bubble.className = "msg call-log";
     const info = callLogText(m, myUid);
 
+    const senderLabel = document.createElement("div");
+    senderLabel.className = "msg-sender";
+    senderLabel.textContent = "Started by " + messageAuthorName(m, currentUser);
+    bubble.appendChild(senderLabel);
+
     const main = document.createElement("div");
     main.className = "call-main" + (info.missed ? " missed" : "");
     main.textContent = info.main;
@@ -362,11 +420,15 @@ function buildBubble(m, isMine, myUid) {
     const time = document.createElement("span");
     meta.appendChild(time);
     bubble.appendChild(meta);
-    return { bubble, time, tick: null };
+    return { bubble, time, tick: null, senderLabel };
   }
 
   const bubble = document.createElement("div");
   bubble.className = "msg " + (isMine ? "mine" : "theirs");
+  const senderLabel = document.createElement("div");
+  senderLabel.className = "msg-sender";
+  senderLabel.textContent = messageAuthorName(m, currentUser);
+  bubble.appendChild(senderLabel);
 
   if (type === "image" && typeof m.image === "string" && m.image.startsWith("data:image/")) {
     bubble.classList.add("media");
@@ -404,7 +466,7 @@ function buildBubble(m, isMine, myUid) {
     meta.appendChild(tick);
   }
   bubble.appendChild(meta);
-  return { bubble, time, tick };
+  return { bubble, time, tick, senderLabel };
 }
 
 // Only NEW messages are added to the page, so a voice message

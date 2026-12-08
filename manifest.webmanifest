@@ -1,0 +1,57 @@
+{
+  "id": "/",
+  "name": "Pushpa — Our Little World",
+  "short_name": "Pushpa",
+  "description": "The shared world for memories, private chat, calls and Ludo.",
+  "lang": "en",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "display_override": [
+    "standalone",
+    "minimal-ui"
+  ],
+  "orientation": "any",
+  "background_color": "#fff3f5",
+  "theme_color": "#a61e4d",
+  "icons": [
+    {
+      "src": "/assets/images/pushpa-app-icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    },
+    {
+      "src": "/assets/images/pushpa-app-icon-maskable.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Private chat",
+      "short_name": "Chat",
+      "url": "/chat.html",
+      "icons": [
+        {
+          "src": "/assets/images/pushpa-app-icon.svg",
+          "sizes": "any",
+          "type": "image/svg+xml"
+        }
+      ]
+    },
+    {
+      "name": "Play Ludo",
+      "short_name": "Ludo",
+      "url": "/ludo.html",
+      "icons": [
+        {
+          "src": "/assets/images/pushpa-app-icon-maskable.svg",
+          "sizes": "any",
+          "type": "image/svg+xml"
+        }
+      ]
+    }
+  ]
+}

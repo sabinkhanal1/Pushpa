@@ -53,6 +53,41 @@
     margin-bottom: 22px;
   }
 
+  #googleLoginBtn {
+    width: 100%;
+    padding: 14px;
+    margin-top: 10px;
+    border: none;
+    border-radius: 10px;
+    background: #d63375;
+    color: white;
+    font-size: 16px;
+    font-weight: bold;
+    cursor: pointer;
+  }
+  #googleLoginBtn:disabled { opacity: 0.65; cursor: wait; }
+  #loginGate .login-help {
+    margin: 12px 0 0;
+    color: #6b5360;
+    font-size: 14px;
+    overflow-wrap: anywhere;
+  }
+  #siteLogout {
+    display: none;
+    position: fixed;
+    top: 16px;
+    right: 16px;
+    z-index: 999997;
+    border: 0;
+    border-radius: 20px;
+    padding: 10px 15px;
+    background: #fff;
+    color: #a20e4d;
+    font: 600 14px Arial, sans-serif;
+    box-shadow: 0 4px 18px #0002;
+    cursor: pointer;
+  }
+
   #loginGate input {
     display: block;
     width: 100%;
@@ -1200,30 +1235,14 @@ body.unlocked #proposal {
     <h2>Made With Love</h2>
     <p>This little world is just for Pushpa and Sabin 💖</p>
 
-    <form id="loginForm">
-      <input
-        type="text"
-        id="loginUsername"
-        placeholder="Enter your username"
-        autocomplete="username"
-        required
-      >
-
-      <input
-        type="password"
-        id="loginPassword"
-        placeholder="Enter your password"
-        autocomplete="current-password"
-        required
-      >
-
-      <button type="submit">Unlock Our World ❤️</button>
-      <p id="loginError" role="alert"></p>
-    </form>
+    <button id="googleLoginBtn" type="button">Continue with Google</button>
+    <p id="loginError" role="alert"></p>
+    <p id="loginHelp" class="login-help">Sign in with your own Google account.</p>
   </div>
 </div>
 
 <div id="loginWelcome" role="status"></div>
+<button id="siteLogout" type="button" aria-label="Sign out of the website">Sign out</button>
 
 <div id="heartField"></div>
 
@@ -1595,74 +1614,100 @@ loveExpressBtn.addEventListener('click', () => {
 </script>
   
   
-<script>
-(() => {
-  const accounts = {
-    Pushpa: "20601023",
-    Sabin: "20601015"
-  };
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+import {
+  getAuth, GoogleAuthProvider, signInWithPopup, onAuthStateChanged, signOut
+} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 
-  const gate = document.getElementById("loginGate");
-  const form = document.getElementById("loginForm");
-  const usernameInput = document.getElementById("loginUsername");
-  const passwordInput = document.getElementById("loginPassword");
-  const errorMessage = document.getElementById("loginError");
-  const welcome = document.getElementById("loginWelcome");
+const firebaseConfig = {
+  apiKey: "AIzaSyBmmjZPadQnPPrzsZEHcFQH1oAGzQ8TmDs",
+  authDomain: "love-express-9dc2d.firebaseapp.com",
+  projectId: "love-express-9dc2d",
+  storageBucket: "love-express-9dc2d.firebasestorage.app",
+  messagingSenderId: "301708979960",
+  appId: "1:301708979960:web:c22891f700cda18dd4950d"
+};
 
-  // Keep the login active only for this browser tab session.
-  // This is convenience, NOT real security.
+const app = initializeApp(firebaseConfig);
+const auth = getAuth(app);
+const provider = new GoogleAuthProvider();
+provider.setCustomParameters({ prompt: "select_account" });
+
+const allowedEmails = new Set([
+  "sabinkhanal809@gmail.com",
+  "huntersabin22@gmail.com"
+]);
+
+const gate = document.getElementById("loginGate");
+const signInButton = document.getElementById("googleLoginBtn");
+const signOutButton = document.getElementById("siteLogout");
+const errorMessage = document.getElementById("loginError");
+const helpMessage = document.getElementById("loginHelp");
+const welcome = document.getElementById("loginWelcome");
+
+signInButton.addEventListener("click", async () => {
+  signInButton.disabled = true;
+  errorMessage.textContent = "";
+  helpMessage.textContent = "Opening Google sign-in…";
+
   try {
-    const savedUser = sessionStorage.getItem("loveSiteUser");
-
-    if (savedUser && Object.prototype.hasOwnProperty.call(accounts, savedUser)) {
-      showWebsite(savedUser);
-    }
+    await signInWithPopup(auth, provider);
   } catch (error) {
-    // If session storage is unavailable, the login form still works.
-  }
-
-  form.addEventListener("submit", function (event) {
-    event.preventDefault();
-
-    const username = usernameInput.value.trim();
-    const password = passwordInput.value;
-
-    if (
-      Object.prototype.hasOwnProperty.call(accounts, username) &&
-      accounts[username] === password
-    ) {
-      try {
-        sessionStorage.setItem("loveSiteUser", username);
-      } catch (error) {
-        // Continue even if session storage is unavailable.
-      }
-
-      showWebsite(username);
+    console.error("Google sign-in failed:", error);
+    if (error.code === "auth/popup-closed-by-user") {
+      helpMessage.textContent = "Sign-in was cancelled. Tap the button to try again.";
+    } else if (error.code === "auth/popup-blocked") {
+      helpMessage.textContent = "Your browser blocked the sign-in window. Allow pop-ups for this site, then try again.";
     } else {
-      errorMessage.textContent =
-        "Wrong username or password. Please try again ❤️";
-
-      passwordInput.value = "";
-      passwordInput.focus();
+      errorMessage.textContent = "Google sign-in could not finish. Please try again.";
+      helpMessage.textContent = "Sign in with your own Google account.";
     }
-  });
-
-  function showWebsite(username) {
-    gate.style.display = "none";
-
-    welcome.textContent =
-      username === "Pushpa"
-        ? "Welcome, Pushpa ❤️ This was made for you!"
-        : "Welcome back, Sabin ❤️ Developer access";
-
-    welcome.style.display = "block";
-
-    setTimeout(() => {
-      welcome.style.display = "none";
-    }, 3500);
+  } finally {
+    signInButton.disabled = false;
   }
-})();
-  </script>
+});
+
+signOutButton.addEventListener("click", async () => {
+  try {
+    await signOut(auth);
+    welcome.style.display = "none";
+    signOutButton.style.display = "none";
+    gate.style.display = "flex";
+    errorMessage.textContent = "";
+    helpMessage.textContent = "Sign in with your own Google account.";
+  } catch (error) {
+    console.error("Google sign-out failed:", error);
+    errorMessage.textContent = "Could not sign out. Please try again.";
+  }
+});
+
+onAuthStateChanged(auth, (user) => {
+  if (!user) {
+    gate.style.display = "flex";
+    signOutButton.style.display = "none";
+    return;
+  }
+
+  const email = (user.email || "").toLowerCase();
+  if (!allowedEmails.has(email)) {
+    gate.style.display = "flex";
+    signOutButton.style.display = "none";
+    errorMessage.textContent = "This Google account is not approved yet.";
+    helpMessage.textContent = email
+      ? "Send this email to Sabin so he can approve it: " + email
+      : "Sign in with a Google account that has an email address.";
+    return;
+  }
+
+  gate.style.display = "none";
+  welcome.textContent = email === "sabinkhanal809@gmail.com"
+    ? "Welcome back, Sabin ❤️"
+    : "Welcome back ❤️";
+  welcome.style.display = "block";
+  signOutButton.style.display = "block";
+});
+</script>
 </body>
 </html>
 

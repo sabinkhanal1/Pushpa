@@ -113,6 +113,23 @@ export function animateRoll(face, faces) {
   return duration;
 }
 
+export function playReactionSound(emoji) {
+  if (muted || audio?.state !== "running") return;
+
+  if (["🎉", "👏", "😎"].includes(emoji)) {
+    melody([523, 659, 784, 1047], .075, "triangle");
+  } else if (["😢", "😭", "🥹"].includes(emoji)) {
+    melody([392, 349, 330], .13, "sine");
+  } else if (["😤", "😡"].includes(emoji)) {
+    impact(0, 360, .3);
+    melody([220, 196], .12, "triangle");
+  } else if (["❤️", "🥰"].includes(emoji)) {
+    melody([392, 523, 659], .1, "sine");
+  } else {
+    melody([440, 587, 784], .09, "sine");
+  }
+}
+
 export function hideBoardDie() {
   boardDie.hidden = true;
 }

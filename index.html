@@ -1652,6 +1652,8 @@ import {
   getAuth, GoogleAuthProvider, signInWithPopup, onAuthStateChanged, signOut
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 
+import { doc, getDocFromServer, getFirestore } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+
 const firebaseConfig = {
   apiKey: "AIzaSyBmmjZPadQnPPrzsZEHcFQH1oAGzQ8TmDs",
   authDomain: "love-express-9dc2d.firebaseapp.com",
@@ -1663,6 +1665,7 @@ const firebaseConfig = {
 
 const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);
+const db = getFirestore(app);
 const provider = new GoogleAuthProvider();
 provider.setCustomParameters({ prompt: "select_account" });
 
@@ -1739,7 +1742,7 @@ signOutButton.addEventListener("click", async () => {
   }
 });
 
-onAuthStateChanged(auth, (user) => {
+onAuthStateChanged(auth, async (user) => {
   if (!user) {
     gate.style.display = "flex";
     signOutButton.style.display = "none";
@@ -1747,7 +1750,24 @@ onAuthStateChanged(auth, (user) => {
   }
 
   const email = (user.email || "").toLowerCase();
-  if (!allowedEmails.has(email)) {
+  let approved = allowedEmails.has(email);
+  if (!approved && user.emailVerified) {
+    // Firestore permits approved users to read their own profile path, even before a profile exists.
+    try {
+      await getDocFromServer(doc(db, "chatUsers", user.uid));
+      approved = true;
+    } catch (error) {
+      if (auth.currentUser !== user) return;
+      if (error.code !== "permission-denied") {
+        errorMessage.textContent = "Could not check site access. Please refresh and try again.";
+        helpMessage.textContent = "";
+        return;
+      }
+    }
+  }
+  if (auth.currentUser !== user) return;
+
+  if (!approved) {
     gate.style.display = "flex";
     signOutButton.style.display = "none";
     errorMessage.textContent = "This Google account is not approved yet.";

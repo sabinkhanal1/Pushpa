@@ -72,6 +72,32 @@
     font-size: 14px;
     overflow-wrap: anywhere;
   }
+  #accessRequestForm {
+    margin-top: 16px;
+    padding-top: 15px;
+    border-top: 1px solid #f0d7e1;
+    text-align: left;
+  }
+  #accessRequestForm label {
+    display: block;
+    color: #6b5360;
+    font-size: 13px;
+    line-height: 1.45;
+  }
+  #accessRequestForm input {
+    margin: 9px 0 0;
+  }
+  #accessRequestForm button {
+    margin-top: 8px;
+    font-size: 14px;
+  }
+  #accessRequestForm .login-help {
+    margin: 9px 0 0;
+    font-size: 12px;
+    line-height: 1.45;
+    text-align: center;
+  }
+
   #siteLogout {
     display: none;
     position: fixed;
@@ -1238,6 +1264,12 @@ body.unlocked #proposal {
     <button id="googleLoginBtn" type="button">Continue with Google</button>
     <p id="loginError" role="alert"></p>
     <p id="loginHelp" class="login-help">Sign in with your own Google account.</p>
+    <form id="accessRequestForm" class="access-request-form">
+      <label for="accessRequestEmail">Need access? Enter the Google email you want approved.</label>
+      <input id="accessRequestEmail" name="email" type="email" autocomplete="email" placeholder="you@example.com" required>
+      <button id="accessRequestBtn" type="submit">Request access by email</button>
+      <p class="login-help">Your email app will open with a request addressed to Sabin. Review it and press Send.</p>
+    </form>
   </div>
 </div>
 
@@ -1645,6 +1677,31 @@ const signOutButton = document.getElementById("siteLogout");
 const errorMessage = document.getElementById("loginError");
 const helpMessage = document.getElementById("loginHelp");
 const welcome = document.getElementById("loginWelcome");
+const accessRequestForm = document.getElementById("accessRequestForm");
+const accessRequestEmail = document.getElementById("accessRequestEmail");
+
+accessRequestForm.addEventListener("submit", (event) => {
+  event.preventDefault();
+  const requestedEmail = accessRequestEmail.value.trim();
+  if (!accessRequestEmail.checkValidity() || !requestedEmail) {
+    accessRequestEmail.reportValidity();
+    return;
+  }
+
+  const subject = "Website login access request";
+  const body = [
+    "Hello Sabin,",
+    "",
+    "I would like to request access to the private website.",
+    "Google account email to approve: " + requestedEmail,
+    "",
+    "Thank you."
+  ].join("\\n");
+  const mailto = "mailto:sabinkhanal809@gmail.com"
+    + "?subject=" + encodeURIComponent(subject)
+    + "&body=" + encodeURIComponent(body);
+  window.location.href = mailto;
+});
 
 signInButton.addEventListener("click", async () => {
   signInButton.disabled = true;

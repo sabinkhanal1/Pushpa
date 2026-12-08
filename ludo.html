@@ -106,24 +106,68 @@
     .controls { display: flex; gap: 10px; }
     .reaction-area { width: 100%; display: flex; flex-direction: column; align-items: center; gap: 6px; }
     .reaction-label { font-size: 13px; opacity: .8; }
-    .reaction-row { display: flex; justify-content: center; flex-wrap: wrap; gap: 8px; }
+    .reaction-row {
+      display: flex; justify-content: center; flex-wrap: wrap; gap: 8px;
+      max-width: 100%; padding: 3px;
+    }
     .reaction-btn {
-      width: 42px; height: 42px; border: 1px solid #ffffff55; border-radius: 50%;
-      background: #ffffff20; color: #fff; font-size: 22px; cursor: pointer;
-      transition: transform .15s, background .15s;
+      flex: 0 0 42px; width: 42px; height: 42px; border: 1px solid #ffffff55;
+      border-radius: 50%; background: #ffffff20; color: #fff; font-size: 22px;
+      cursor: pointer; transition: transform .15s, background .15s;
     }
     .reaction-btn:hover { transform: scale(1.13); background: #ffffff38; }
     .reaction-btn:disabled { opacity: .45; cursor: default; }
     #reaction-toast {
-      position: fixed; left: 50%; top: max(72px, env(safe-area-inset-top)); z-index: 20;
-      transform: translateX(-50%); padding: 10px 18px; border-radius: 24px;
-      background: #fff; color: #4a0e2e; box-shadow: 0 8px 26px #0005;
-      font-size: 18px; font-weight: 700; text-align: center;
-      animation: reaction-pop .25s ease-out;
+      position: fixed; inset: 0; z-index: 40; display: flex;
+      align-items: center; justify-content: center; padding: 18px;
+      background: rgba(18, 5, 15, .48); backdrop-filter: blur(3px);
+      -webkit-backdrop-filter: blur(3px); pointer-events: none;
     }
-    @keyframes reaction-pop { from { opacity: 0; transform: translate(-50%, -8px) scale(.9); } }
+    #reaction-toast[hidden] { display: none; }
+    .reaction-card {
+      position: relative; width: min(92vw, 520px); min-height: 290px;
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      gap: 8px; overflow: hidden; padding: 28px 20px; border-radius: 32px;
+      border: 1px solid rgba(255,255,255,.62);
+      background: linear-gradient(145deg, rgba(255,255,255,.96), rgba(255,227,239,.9));
+      color: #4a0e2e; box-shadow: 0 24px 80px #0008;
+      opacity: 0; transform: translateY(24px) scale(.82);
+    }
+    #reaction-toast.active .reaction-card { animation: reaction-card-in .35s cubic-bezier(.2,.8,.2,1) forwards; }
+    .reaction-who { z-index: 1; font-size: clamp(16px, 3vw, 21px); font-weight: 700; }
+    .reaction-big {
+      z-index: 1; font-size: clamp(100px, 25vw, 190px); line-height: 1.05;
+      filter: drop-shadow(0 10px 10px rgba(110, 22, 66, .22));
+      transform: scale(.2) rotate(-18deg);
+    }
+    #reaction-toast.active .reaction-big { animation: reaction-emoji-in .62s cubic-bezier(.16,1.35,.48,1) forwards; }
+    .reaction-caption { z-index: 1; font-size: clamp(20px, 4vw, 28px); font-weight: 800; }
+    .reaction-sparks { position: absolute; inset: 0; overflow: hidden; }
+    .reaction-spark {
+      position: absolute; left: 50%; top: 50%; font-size: clamp(20px, 5vw, 34px);
+      opacity: 0; animation: reaction-spark-out 1.55s ease-out forwards;
+    }
+    @keyframes reaction-card-in { to { opacity: 1; transform: translateY(0) scale(1); } }
+    @keyframes reaction-emoji-in {
+      0% { opacity: 0; transform: scale(.2) rotate(-18deg); }
+      68% { opacity: 1; transform: scale(1.14) rotate(7deg); }
+      100% { opacity: 1; transform: scale(1) rotate(0); }
+    }
+    @keyframes reaction-spark-out {
+      0% { opacity: 0; transform: translate(-50%, -50%) scale(.3); }
+      14% { opacity: 1; }
+      100% { opacity: 0; transform: translate(calc(-50% + var(--dx)), calc(-50% + var(--dy))) scale(1.15) rotate(25deg); }
+    }
     @media (max-width: 420px) {
-      .reaction-btn { width: 38px; height: 38px; font-size: 20px; }
+      .reaction-row { justify-content: flex-start; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+      .reaction-row::-webkit-scrollbar { display: none; }
+      .reaction-btn { flex-basis: 38px; width: 38px; height: 38px; font-size: 20px; }
+      .reaction-card { min-height: 240px; border-radius: 26px; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      #reaction-toast.active .reaction-card,
+      #reaction-toast.active .reaction-big { animation-duration: .01ms; }
+      .reaction-spark { display: none; }
     }
 
     #end {
@@ -160,17 +204,28 @@
     </div>
     <div id="status" role="status"></div>
     <div class="reaction-area" id="reaction-area" hidden>
-      <div class="reaction-label">Send a quick reaction</div>
+      <div class="reaction-label">How's the game going? Send a reaction</div>
       <div class="reaction-row" aria-label="Game reactions">
         <button class="reaction-btn" type="button" data-emoji="😄" data-label="Happy" aria-label="Happy">😄</button>
-        <button class="reaction-btn" type="button" data-emoji="😢" data-label="Sad" aria-label="Sad">😢</button>
+        <button class="reaction-btn" type="button" data-emoji="😂" data-label="Laughing" aria-label="Laughing">😂</button>
+        <button class="reaction-btn" type="button" data-emoji="🥹" data-label="Aww" aria-label="Aww">🥹</button>
+        <button class="reaction-btn" type="button" data-emoji="😭" data-label="Crying" aria-label="Crying">😭</button>
         <button class="reaction-btn" type="button" data-emoji="😤" data-label="So close" aria-label="So close">😤</button>
+        <button class="reaction-btn" type="button" data-emoji="😎" data-label="Cool move" aria-label="Cool move">😎</button>
         <button class="reaction-btn" type="button" data-emoji="👏" data-label="Nice move" aria-label="Nice move">👏</button>
         <button class="reaction-btn" type="button" data-emoji="❤️" data-label="Love" aria-label="Love">❤️</button>
         <button class="reaction-btn" type="button" data-emoji="🎉" data-label="Celebrate" aria-label="Celebrate">🎉</button>
+        <button class="reaction-btn" type="button" data-emoji="💪" data-label="Keep going" aria-label="Keep going">💪</button>
       </div>
     </div>
-    <div id="reaction-toast" role="status" hidden></div>
+    <div id="reaction-toast" role="status" aria-live="polite" hidden>
+      <div class="reaction-card">
+        <div class="reaction-sparks" id="reaction-sparks" aria-hidden="true"></div>
+        <div class="reaction-who" id="reaction-who"></div>
+        <div class="reaction-big" id="reaction-emoji"></div>
+        <div class="reaction-caption" id="reaction-caption"></div>
+      </div>
+    </div>
     <div class="controls"><button id="quit-btn" class="pill danger" type="button">End game</button></div>
   </div>
 
@@ -186,7 +241,7 @@
   </div>
 
   <script type="module">
-    import { animateRoll, animateToken, hideBoardDie, playEffect, unlockSound } from "./assets/js/ludo-effects.js?v=1";
+    import { animateRoll, animateToken, hideBoardDie, playEffect, playReactionSound, unlockSound } from "./assets/js/ludo-effects.js?v=2";
     import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
     import { getAuth, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
     import {
@@ -393,6 +448,10 @@
     let lastPieces = null, resultShown = false, resultTimer;
     const reactionArea = document.getElementById("reaction-area");
     const reactionToast = document.getElementById("reaction-toast");
+    const reactionEmoji = document.getElementById("reaction-emoji");
+    const reactionCaption = document.getElementById("reaction-caption");
+    const reactionWho = document.getElementById("reaction-who");
+    const reactionSparks = document.getElementById("reaction-sparks");
     const seenReactionIds = { host: null, guest: null };
     let reactionStateInitialized = false;
     let reactionToastTimer = null;
@@ -648,6 +707,43 @@
       });
     });
 
+    function showReaction(side, reaction) {
+      const sender = side === mySide
+        ? "You"
+        : shortName(side === "host" ? state.hostName : state.guestName);
+      reactionWho.textContent = sender + " reacted";
+      reactionEmoji.textContent = reaction.emoji || "✨";
+      reactionCaption.textContent = reaction.label || "Reaction";
+      reactionToast.hidden = false;
+      reactionToast.classList.remove("active");
+      void reactionToast.offsetWidth;
+      reactionToast.classList.add("active");
+
+      reactionSparks.replaceChildren();
+      const sparkChoices = reaction.emoji === "❤️"
+        ? ["💖", "✨", "💕", "⭐"]
+        : reaction.emoji === "🎉"
+          ? ["🎊", "✨", "⭐", "🎉"]
+          : ["✨", "💫", "⭐", "💖"];
+      for (let i = 0; i < 14; i++) {
+        const spark = document.createElement("span");
+        const angle = (Math.PI * 2 * i) / 14 + Math.random() * .28;
+        const distance = 90 + Math.random() * 150;
+        spark.className = "reaction-spark";
+        spark.textContent = sparkChoices[i % sparkChoices.length];
+        spark.style.setProperty("--dx", Math.cos(angle) * distance + "px");
+        spark.style.setProperty("--dy", Math.sin(angle) * distance + "px");
+        reactionSparks.appendChild(spark);
+      }
+
+      playReactionSound(reaction.emoji);
+      clearTimeout(reactionToastTimer);
+      reactionToastTimer = setTimeout(() => {
+        reactionToast.classList.remove("active");
+        reactionToast.hidden = true;
+      }, 2800);
+    }
+
     function updateReactionView() {
       reactionArea.hidden = state.status !== "playing" || !mySide;
       if (!reactionStateInitialized) {
@@ -659,13 +755,7 @@
       for (const side of ["host", "guest"]) {
         const reaction = state[side + "Reaction"];
         const id = reaction?.id || null;
-        if (id && id !== seenReactionIds[side] && side !== mySide) {
-          reactionToast.textContent = shortName(side === "host" ? state.hostName : state.guestName) +
-            " " + reaction.emoji + " " + (reaction.label || "");
-          reactionToast.hidden = false;
-          clearTimeout(reactionToastTimer);
-          reactionToastTimer = setTimeout(() => { reactionToast.hidden = true; }, 2400);
-        }
+        if (id && id !== seenReactionIds[side]) showReaction(side, reaction);
         seenReactionIds[side] = id;
       }
     }

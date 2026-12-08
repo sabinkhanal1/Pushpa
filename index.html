@@ -1701,11 +1701,16 @@ onAuthStateChanged(auth, (user) => {
   }
 
   gate.style.display = "none";
-  welcome.textContent = email === "sabinkhanal809@gmail.com"
-    ? "Welcome back, Sabin ❤️"
+  const displayName = (user.displayName || "").trim();
+  welcome.textContent = displayName
+    ? "Welcome back, " + displayName + " ❤️"
     : "Welcome back ❤️";
   welcome.style.display = "block";
   signOutButton.style.display = "block";
+  window.clearTimeout(window.loveWelcomeTimer);
+  window.loveWelcomeTimer = window.setTimeout(() => {
+    welcome.style.display = "none";
+  }, 3500);
 });
 </script>
 </body>

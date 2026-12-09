@@ -258,27 +258,107 @@
       #chat-box #logout-btn { padding: 6px 7px; font-size: 11px; }
     }
     #chat-media { padding: 10px 12px; background: rgba(32, 7, 30, .65); }
-    #chat-emojis, .reaction-picker, .media-actions, #gif-form { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+    #chat-emojis, #action-emojis, .media-actions, #gif-form { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
     #gif-form { margin: 8px 0; }
     #gif-link, #msg-input { min-width: 0; }
     #gif-link { flex: 1; }
     .media-actions a { color: inherit; }
     .media-actions input { max-width: 100%; }
-    #chat-emojis button, .reaction-picker button, #gif-form button {
+    #chat-emojis button, #action-emojis button, #gif-form button {
       border: 0;
       border-radius: 8px;
       padding: 5px 8px;
       cursor: pointer;
     }
-    .message-reactions summary { cursor: pointer; list-style: none; padding: 2px 6px; }
-    .message-reactions summary::-webkit-details-marker { display: none; }
-    .message-reactions[open] { flex-basis: 100%; }
     .msg .meta { flex-wrap: wrap; }
-    .reaction-picker button[aria-pressed="true"] { background: #ffd2e4; }
+    #action-emojis button[aria-pressed="true"] { background: #ffd2e4; }
     .reaction-history { font-size: .75rem; }
     .reaction-history summary { cursor: pointer; }
     .reaction-history ul { margin: 4px 0; padding-inline-start: 18px; max-height: 120px; overflow: auto; }
     .msg img.custom-emoji { width: 84px; height: 84px; object-fit: contain; }
+    .msg.mine, .msg.theirs { position: relative; touch-action: pan-y; -webkit-touch-callout: none; }
+    .msg.has-reactions { margin-bottom: 15px; }
+    .reaction-badge {
+      position: absolute;
+      bottom: 0;
+      inset-inline-end: 8px;
+      transform: translateY(58%);
+      border: 1px solid #f4cadb;
+      border-radius: 999px;
+      background: #fff7fb;
+      font-size: .82rem;
+      padding: 2px 6px;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .reaction-badge[hidden], #action-history[hidden], #reply-preview[hidden] { display: none; }
+    .message-more {
+      margin-inline-end: auto;
+      border: 0;
+      background: transparent;
+      color: inherit;
+      font-size: 1rem;
+      line-height: 1;
+      cursor: pointer;
+    }
+    #message-actions {
+      inset: auto 0 0;
+      margin: 0 auto;
+      box-sizing: border-box;
+      width: min(100%, 520px);
+      max-width: 100%;
+      max-height: 80dvh;
+      padding: 0;
+      border: 0;
+      border-radius: 24px 24px 0 0;
+      background: #fff7fb;
+      color: #431529;
+      box-shadow: 0 -12px 40px #2b0b2533;
+    }
+    #message-actions[open] { animation: actions-slide-in 180ms ease-out; }
+    #message-actions::backdrop { background: #210f245c; }
+    @keyframes actions-slide-in { from { transform: translateY(100%); } to { transform: translateY(0); } }
+    @media (prefers-reduced-motion: reduce) { #message-actions[open] { animation: none; } }
+    .action-content { padding: 16px 16px calc(16px + env(safe-area-inset-bottom)); }
+    .action-heading { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
+    .action-heading h2 { font-size: 1rem; margin: 0; }
+    #action-emojis { flex-wrap: nowrap; overflow-x: auto; padding: 4px 2px 8px; }
+    #action-emojis button {
+      flex: 0 0 auto;
+      min-width: 39px;
+      min-height: 42px;
+      font-size: 1.25rem;
+      background: #f9e9f1;
+    }
+    #reply-action, #close-actions, #cancel-reply {
+      border: 0;
+      border-radius: 9px;
+      padding: 7px 10px;
+      cursor: pointer;
+    }
+    #reply-action { background: #ac2059; color: white; margin-top: 8px; }
+    #action-history { margin-top: 12px; }
+    .reply-quote, #reply-preview {
+      border: 0;
+      border-inline-start: 3px solid currentColor;
+      border-radius: 8px;
+      padding: 5px 8px;
+      background: #7a23431a;
+      color: inherit;
+      text-align: start;
+    }
+    .mine .reply-quote { background: #ffffff29; }
+    .reply-quote { display: block; width: 100%; margin-bottom: 5px; cursor: pointer; }
+    .reply-quote strong, .reply-quote span, #reply-preview strong, #reply-preview span { display: block; }
+    .reply-quote strong, #reply-preview strong { font-size: .8rem; }
+    .reply-quote span, #reply-preview span {
+      font-size: .85rem;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    #reply-preview { display: flex; align-items: center; gap: 8px; margin: 4px 12px; background: #32072166; }
+    #reply-preview > div { flex: 1; min-width: 0; }
   </style>
 </head>
 <body>
@@ -314,6 +394,11 @@
       </div>
     </section>
 
+    <div id="reply-preview" hidden aria-live="polite">
+      <div><strong></strong><span></span></div>
+      <button id="cancel-reply" type="button" aria-label="Cancel reply">✕</button>
+    </div>
+
     <form id="chat-form">
       <button id="photo-btn" class="round-btn ghost" type="button" aria-label="Send photo or GIF file">📷</button>
       <input id="photo-input" type="file" accept="image/*" hidden>
@@ -329,6 +414,21 @@
       <button id="rec-send" class="round-btn" type="button" aria-label="Send voice message">➤</button>
     </div>
   </div>
+
+  <dialog id="message-actions" aria-labelledby="message-actions-title">
+    <div class="action-content">
+      <div class="action-heading">
+        <h2 id="message-actions-title">Message actions</h2>
+        <button id="close-actions" type="button" aria-label="Close message actions">✕</button>
+      </div>
+      <div id="action-emojis" aria-label="Choose a reaction"></div>
+      <button id="reply-action" type="button">↩ Reply</button>
+      <details id="action-history" class="reaction-history" hidden>
+        <summary>Reaction history</summary>
+        <ul></ul>
+      </details>
+    </div>
+  </dialog>
 
   <div id="lightbox" hidden><img alt="Photo"></div>
 
@@ -346,7 +446,7 @@
     }
   </script>
 
-    <script type="module" src="/assets/js/chat.js?v=21"></script>
+    <script type="module" src="/assets/js/chat.js?v=22"></script>
   <script type="module" src="/assets/js/call.js?v=19"></script>
 </body>
 </html>

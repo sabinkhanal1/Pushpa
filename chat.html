@@ -349,7 +349,11 @@
       cursor: pointer;
     }
     #reply-action { background: #ac2059; color: white; margin-top: 8px; }
-    #action-history { margin-top: 12px; }
+    #active-reactions, #action-history { margin-top: 12px; }
+    #active-reactions h3 { margin: 0 0 4px; font-size: .85rem; }
+    #active-reactions ul { list-style: none; margin: 0; padding: 0; }
+    #active-reactions li { display: flex; align-items: center; gap: 8px; padding: 3px 0; }
+    #active-reactions li span { min-width: 24px; text-align: center; }
     .reply-quote, #reply-preview {
       border: 0;
       border-inline-start: 3px solid currentColor;
@@ -438,6 +442,10 @@
       </div>
       <div id="action-emojis" aria-label="Choose a reaction"></div>
       <button id="reply-action" type="button">↩ Reply</button>
+      <section id="active-reactions" aria-labelledby="active-reactions-title" hidden>
+        <h3 id="active-reactions-title">Who reacted</h3>
+        <ul></ul>
+      </section>
       <details id="action-history" class="reaction-history" hidden>
         <summary>Reaction history</summary>
         <ul></ul>
@@ -461,7 +469,7 @@
     }
   </script>
 
-    <script type="module" src="/assets/js/chat.js?v=23"></script>
+    <script type="module" src="/assets/js/chat.js?v=24"></script>
   <script type="module" src="/assets/js/call.js?v=19"></script>
 </body>
 </html>

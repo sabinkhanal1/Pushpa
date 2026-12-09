@@ -113,6 +113,7 @@ const lightbox = document.getElementById("lightbox");
 
 const actionSheet = document.getElementById("message-actions");
 const actionEmojis = document.getElementById("action-emojis");
+const activeReactions = document.getElementById("active-reactions");
 const actionHistory = document.getElementById("action-history");
 const replyPreview = document.getElementById("reply-preview");
 let actionTarget = null;
@@ -333,6 +334,7 @@ function listenForPublicProfiles(user) {
     (snapshot) => {
       publicNames = new Map(snapshot.docs.map((item) => [item.id, item.data().displayName]));
       refreshSenderLabels(user);
+      if (actionSheet.open) refreshMessageActions();
     },
     (error) => console.warn("Chat names are unavailable until Firestore Rules are updated.", error)
   );
@@ -676,12 +678,30 @@ function showMessageActions(messageRef, trigger) {
   actionEmojis.querySelector("button")?.focus();
 }
 
+function reactorName(uid) {
+  if (uid === currentUser.uid) return "You";
+  const name = publicNames.get(uid)
+    || lastDocs.find((item) => item.data().uid === uid && item.data().senderName)?.data().senderName;
+  return /^skiding\s*boom$/i.test(name || "") ? partnerName : name || "Chat participant";
+}
+
 function refreshMessageActions() {
   const message = rendered.get(actionTarget?.messageRef.id)?.message;
   if (!message || !currentUser) return;
   for (const button of actionEmojis.children) {
     button.setAttribute("aria-pressed", String(message.reactions?.[currentUser.uid] === button.textContent));
   }
+  const reactions = Object.entries(message.reactions || {})
+    .filter(([, emoji]) => reactionEmojis.includes(emoji));
+  activeReactions.hidden = reactions.length === 0;
+  activeReactions.querySelector("ul").replaceChildren(...reactions.map(([uid, emoji]) => {
+    const row = document.createElement("li");
+    const symbol = document.createElement("span");
+    symbol.textContent = emoji;
+    row.append(symbol, document.createTextNode(reactorName(uid)));
+    return row;
+  }));
+
   const entries = Object.entries(message.reactionHistory || {}).flatMap(([uid, items]) =>
     Array.isArray(items) ? items.map((item) => ({ ...item, uid })) : []
   );
@@ -689,7 +709,7 @@ function refreshMessageActions() {
   actionHistory.hidden = entries.length === 0;
   actionHistory.querySelector("ul").replaceChildren(...entries.map(({ uid, emoji, at }) => {
     const entry = document.createElement("li");
-    const name = uid === currentUser.uid ? chatName(currentUser) : publicNames.get(uid) || "Chat partner";
+    const name = reactorName(uid);
     const date = at?.toDate?.();
     entry.textContent = name + " previously reacted " + emoji
       + (date ? " · " + date.toLocaleString() : "");

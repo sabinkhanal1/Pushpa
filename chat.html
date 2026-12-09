@@ -262,6 +262,18 @@
     #gif-form { margin: 8px 0; }
     #gif-link, #msg-input { min-width: 0; }
     #gif-link { flex: 1; }
+    #keyboard-gif-input {
+      margin-top: 8px;
+      padding: 6px 8px;
+      border: 1px solid #ffffff80;
+      border-radius: 8px;
+      font-size: .85rem;
+      cursor: text;
+    }
+    #keyboard-gif-input:empty::before {
+      content: attr(data-placeholder);
+      pointer-events: none;
+    }
     .media-actions a { color: inherit; }
     .media-actions input { max-width: 100%; }
     #chat-emojis button, #action-emojis button, #gif-form button {
@@ -384,6 +396,9 @@
 
     <section id="chat-media" aria-label="Emoji and GIFs" hidden>
       <div id="chat-emojis" aria-label="Pick an emoji"></div>
+      <div id="keyboard-gif-input" contenteditable="true" role="textbox"
+        aria-label="Tap here, then select a GIF in Gboard to send it"
+        data-placeholder="Tap here to send a Gboard GIF"></div>
       <form id="gif-form">
         <input id="gif-link" type="url" required maxlength="990" placeholder="Paste a GIF link" aria-label="GIF link">
         <button type="submit">Send GIF</button>
@@ -402,7 +417,7 @@
     <form id="chat-form">
       <button id="photo-btn" class="round-btn ghost" type="button" aria-label="Send photo or GIF file">📷</button>
       <input id="photo-input" type="file" accept="image/*" hidden>
-      <button id="media-toggle" class="round-btn ghost" type="button" aria-label="Emoji and GIFs" aria-controls="chat-media" aria-expanded="false">☺</button>
+      <button id="media-toggle" class="round-btn ghost" type="button" aria-label="Emoji and GIFs" aria-controls="chat-media" aria-expanded="false">GIF</button>
       <input id="msg-input" placeholder="Click Here To Write..." autocomplete="off" maxlength="1000">
       <button id="mic-btn" class="round-btn" type="button" aria-label="Record voice message">🎤</button>
       <button id="send-btn" class="round-btn" type="submit" hidden aria-label="Send">➤</button>
@@ -446,7 +461,7 @@
     }
   </script>
 
-    <script type="module" src="/assets/js/chat.js?v=22"></script>
+    <script type="module" src="/assets/js/chat.js?v=23"></script>
   <script type="module" src="/assets/js/call.js?v=19"></script>
 </body>
 </html>

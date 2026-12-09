@@ -845,9 +845,11 @@ const mediaPanel = document.getElementById("chat-media");
 const mediaToggle = document.getElementById("media-toggle");
 const gifForm = document.getElementById("gif-form");
 const gifInput = document.getElementById("gif-link");
+const keyboardGifInput = document.getElementById("keyboard-gif-input");
 const customInput = document.getElementById("custom-emoji-input");
 
 function setMediaOpen(open) {
+  if (!open && document.activeElement === keyboardGifInput) keyboardGifInput.blur();
   mediaPanel.hidden = !open;
   mediaToggle.setAttribute("aria-expanded", String(open));
 }
@@ -921,7 +923,12 @@ async function sendGifFile(file) {
   }
   setStatus("Sending GIF...");
   try {
-    const image = await blobToDataURL(file);
+    const header = await file.slice(0, 6).text();
+    if (header !== "GIF87a" && header !== "GIF89a") {
+      setStatus("The keyboard did not provide an animated GIF. Try the original GIF link.", 5500);
+      return;
+    }
+    const image = await blobToDataURL(file.slice(0, file.size, "image/gif"));
     await sendMessage({ type: "image", image });
     setMediaOpen(false);
     setStatus("");
@@ -930,14 +937,40 @@ async function sendGifFile(file) {
   }
 }
 
-input.addEventListener("paste", (event) => {
+function receivePastedGif(event) {
   const clipboard = event.clipboardData;
-  const gif = Array.from(clipboard?.files || []).find((file) => file.type === "image/gif");
+  const isGif = (file) => file && (file.type === "image/gif" || /\.gif$/i.test(file.name));
+  const gif = Array.from(clipboard?.files || []).find(isGif)
+    || Array.from(clipboard?.items || [])
+      .filter((item) => item.kind === "file")
+      .map((item) => item.getAsFile())
+      .find(isGif);
   if (gif) {
     event.preventDefault();
     void sendGifFile(gif);
   }
+  return Boolean(gif);
+}
+
+input.addEventListener("paste", receivePastedGif);
+keyboardGifInput.addEventListener("paste", (event) => {
+  if (receivePastedGif(event)) return;
+  event.preventDefault();
+  const url = gifSource(event.clipboardData?.getData("text/plain")?.trim());
+  if (url) {
+    gifInput.value = url;
+    gifInput.focus();
+    return;
+  }
+  setStatus("Choose a GIF in Gboard, upload a GIF file, or paste its original link.", 5500);
 });
+keyboardGifInput.addEventListener("beforeinput", (event) => {
+  if (event.cancelable) event.preventDefault();
+});
+keyboardGifInput.addEventListener("input", () => {
+  keyboardGifInput.replaceChildren();
+});
+keyboardGifInput.addEventListener("drop", (event) => event.preventDefault());
 
 // ---------- Photos ----------
 photoBtn.addEventListener("click", () => photoInput.click());

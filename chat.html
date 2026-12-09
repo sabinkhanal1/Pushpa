@@ -257,6 +257,28 @@
       #chat-box .hdr-call-btn { width: 30px; height: 34px; padding: 0; }
       #chat-box #logout-btn { padding: 6px 7px; font-size: 11px; }
     }
+    #chat-media { padding: 10px 12px; background: rgba(32, 7, 30, .65); }
+    #chat-emojis, .reaction-picker, .media-actions, #gif-form { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+    #gif-form { margin: 8px 0; }
+    #gif-link, #msg-input { min-width: 0; }
+    #gif-link { flex: 1; }
+    .media-actions a { color: inherit; }
+    .media-actions input { max-width: 100%; }
+    #chat-emojis button, .reaction-picker button, #gif-form button {
+      border: 0;
+      border-radius: 8px;
+      padding: 5px 8px;
+      cursor: pointer;
+    }
+    .message-reactions summary { cursor: pointer; list-style: none; padding: 2px 6px; }
+    .message-reactions summary::-webkit-details-marker { display: none; }
+    .message-reactions[open] { flex-basis: 100%; }
+    .msg .meta { flex-wrap: wrap; }
+    .reaction-picker button[aria-pressed="true"] { background: #ffd2e4; }
+    .reaction-history { font-size: .75rem; }
+    .reaction-history summary { cursor: pointer; }
+    .reaction-history ul { margin: 4px 0; padding-inline-start: 18px; max-height: 120px; overflow: auto; }
+    .msg img.custom-emoji { width: 84px; height: 84px; object-fit: contain; }
   </style>
 </head>
 <body>
@@ -280,9 +302,22 @@
     <div id="messages"></div>
     <div id="status"></div>
 
+    <section id="chat-media" aria-label="Emoji and GIFs" hidden>
+      <div id="chat-emojis" aria-label="Pick an emoji"></div>
+      <form id="gif-form">
+        <input id="gif-link" type="url" required maxlength="990" placeholder="Paste a GIF link" aria-label="GIF link">
+        <button type="submit">Send GIF</button>
+      </form>
+      <div class="media-actions">
+        <a href="https://giphy.com/" target="_blank" rel="noopener noreferrer">Browse GIPHY</a>
+        <label>Send custom emoji <input id="custom-emoji-input" type="file" accept="image/png,image/jpeg,image/webp"></label>
+      </div>
+    </section>
+
     <form id="chat-form">
-      <button id="photo-btn" class="round-btn ghost" type="button" aria-label="Send photo">📷</button>
+      <button id="photo-btn" class="round-btn ghost" type="button" aria-label="Send photo or GIF file">📷</button>
       <input id="photo-input" type="file" accept="image/*" hidden>
+      <button id="media-toggle" class="round-btn ghost" type="button" aria-label="Emoji and GIFs" aria-controls="chat-media" aria-expanded="false">☺</button>
       <input id="msg-input" placeholder="Click Here To Write..." autocomplete="off" maxlength="1000">
       <button id="mic-btn" class="round-btn" type="button" aria-label="Record voice message">🎤</button>
       <button id="send-btn" class="round-btn" type="submit" hidden aria-label="Send">➤</button>
@@ -311,7 +346,7 @@
     }
   </script>
 
-    <script type="module" src="/assets/js/chat.js?v=18"></script>
+    <script type="module" src="/assets/js/chat.js?v=21"></script>
   <script type="module" src="/assets/js/call.js?v=19"></script>
 </body>
 </html>

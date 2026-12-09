@@ -4,7 +4,7 @@ import {
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import {
   getFirestore, collection, doc, addDoc, setDoc, updateDoc, query, orderBy, limitToLast,
-  onSnapshot, serverTimestamp
+  onSnapshot, serverTimestamp, runTransaction, FieldPath
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
 const firebaseConfig = {
@@ -19,6 +19,35 @@ const firebaseConfig = {
 const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);
 const db = getFirestore(app);
+
+const partnerEmail = "skidingboom@gmail.com";
+const partnerName = "Pushpa Magar";
+const reactionEmojis = ["❤️", "👍", "😂", "😮", "😢", "😡", "🥰", "🔥"];
+
+function chatName(user) {
+  return user.email?.toLowerCase() === partnerEmail
+    ? partnerName
+    : user.displayName || user.email?.split("@")[0] || "Google user";
+}
+
+function gifSource(value) {
+  if (typeof value !== "string" || value.length > 990) return "";
+  try {
+    const url = new URL(value);
+    if (url.protocol !== "https:" || url.username || url.password || url.port) return "";
+    if (/^media\d*\.giphy\.com$/.test(url.hostname) && /\.gif$/i.test(url.pathname)) {
+      return url.href;
+    }
+    if (url.hostname === "media.tenor.com" && /\.gif$/i.test(url.pathname)) return url.href;
+    if (["giphy.com", "www.giphy.com"].includes(url.hostname)) {
+      const match = url.pathname.match(/^\/gifs\/(?:[\w-]*-)?([A-Za-z0-9]+)\/?$/);
+      if (match) return "https://media.giphy.com/media/" + match[1] + "/giphy.gif";
+    }
+  } catch {
+    return "";
+  }
+  return "";
+}
 
 // ---------- Extra style for call history ----------
 const extraStyle = document.createElement("style");
@@ -266,13 +295,13 @@ onAuthStateChanged(auth, (user) => {
 function saveChatProfile(user) {
   if (profileSavedForUid === user.uid) return;
   profileSavedForUid = user.uid;
-  const displayName = user.displayName || user.email?.split("@")[0] || "Google user";
+  const displayName = chatName(user);
   const createdAt = user.metadata?.creationTime ? new Date(user.metadata.creationTime) : null;
   const lastSignInAt = user.metadata?.lastSignInTime ? new Date(user.metadata.lastSignInTime) : null;
   setDoc(doc(db, "chatUsers", user.uid), {
     uid: user.uid,
     email: user.email || "",
-    displayName: user.displayName || "Unnamed account",
+    displayName,
     photoURL: user.photoURL || "",
     providers: (user.providerData || []).map((item) => item.providerId),
     createdAt,
@@ -299,16 +328,15 @@ function listenForPublicProfiles(user) {
 }
 
 function messageAuthorName(message, user) {
-  if (message.type === "call") {
-    return message.callerName
-      || publicNames.get(message.callerUid)
-      || (message.callerUid === user.uid ? user.displayName : "")
-      || "Chat partner";
-  }
-  return message.senderName
-    || publicNames.get(message.uid)
-    || (message.uid === user.uid ? user.displayName : "")
-    || "Chat partner";
+  const isCall = message.type === "call";
+  const uid = isCall ? message.callerUid : message.uid;
+  const storedName = isCall ? message.callerName : message.senderName;
+  const profileName = publicNames.get(uid);
+  const oldPartnerName = /^skiding\s*boom$/i;
+  if (uid === user.uid) return chatName(user);
+  if (profileName === partnerName || oldPartnerName.test(storedName || "") ||
+      oldPartnerName.test(profileName || "")) return partnerName;
+  return storedName || profileName || "Chat partner";
 }
 
 function refreshSenderLabels(user) {
@@ -389,7 +417,7 @@ function callLogText(m, myUid) {
   };
 }
 
-function buildBubble(m, isMine, myUid) {
+function buildBubble(m, isMine, myUid, messageRef) {
   const type = m.type || "text";   // old messages have no type, so they are text
 
   // ----- call history -----
@@ -430,14 +458,23 @@ function buildBubble(m, isMine, myUid) {
   senderLabel.textContent = messageAuthorName(m, currentUser);
   bubble.appendChild(senderLabel);
 
-  if (type === "image" && typeof m.image === "string" && m.image.startsWith("data:image/")) {
+  const gif = type === "text" ? gifSource(m.text) : "";
+  if (gif || (type === "image" && typeof m.image === "string" && m.image.startsWith("data:image/"))) {
     bubble.classList.add("media");
     const img = document.createElement("img");
     img.className = "photo";
-    img.src = m.image;
-    img.alt = "Photo";
+    img.src = gif || m.image;
+    img.referrerPolicy = "no-referrer";
+    img.alt = gif || m.image?.startsWith("data:image/gif;") ? "Animated GIF" : m.customEmoji ? "Custom emoji" : "Photo";
+    if (m.customEmoji) img.classList.add("custom-emoji");
+    if (gif) {
+      img.loading = "lazy";
+      img.addEventListener("error", () => { img.alt = "GIF unavailable"; });
+    }
     img.addEventListener("click", () => {
-      lightbox.querySelector("img").src = m.image;
+      const preview = lightbox.querySelector("img");
+      preview.referrerPolicy = "no-referrer";
+      preview.src = img.src;
       lightbox.hidden = false;
     });
     bubble.appendChild(img);
@@ -466,7 +503,51 @@ function buildBubble(m, isMine, myUid) {
     meta.appendChild(tick);
   }
   bubble.appendChild(meta);
-  return { bubble, time, tick, senderLabel };
+  const reactions = document.createElement("details");
+  reactions.className = "message-reactions";
+  const summary = document.createElement("summary");
+  summary.textContent = "☺";
+  summary.setAttribute("aria-label", "React to message");
+  const picker = document.createElement("div");
+  picker.className = "reaction-picker";
+  reactions.append(summary, picker);
+  for (const emoji of reactionEmojis) {
+    const button = emojiButton(emoji);
+    button.addEventListener("click", async () => {
+      reactions.open = false;
+      try {
+        await runTransaction(db, async (transaction) => {
+          const snapshot = await transaction.get(messageRef);
+          const data = snapshot.data();
+          if (!data) throw new Error("Message unavailable");
+          const previous = data.reactions?.[myUid];
+          if (previous === emoji) return;
+          const history = data.reactionHistory?.[myUid] || [];
+          transaction.update(
+            messageRef,
+            new FieldPath("reactions", myUid), emoji,
+            new FieldPath("reactionTimes", myUid), serverTimestamp(),
+            new FieldPath("reactionHistory", myUid), previous
+              ? [...history, { emoji: previous, at: data.reactionTimes?.[myUid] || null }]
+              : history
+          );
+        });
+      } catch {
+        setStatus("Reaction couldn't be saved.", 4500);
+      }
+    });
+    picker.appendChild(button);
+  }
+  meta.prepend(reactions);
+  const history = document.createElement("details");
+  history.className = "reaction-history";
+  history.hidden = true;
+  const historyLabel = document.createElement("summary");
+  historyLabel.textContent = "Reaction history";
+  const historyList = document.createElement("ul");
+  history.append(historyLabel, historyList);
+  bubble.appendChild(history);
+  return { bubble, time, tick, senderLabel, reactionSummary: summary, reactionPicker: picker, history, historyList };
 }
 
 // Only NEW messages are added to the page, so a voice message
@@ -491,13 +572,33 @@ function render(user, initial) {
         messagesDiv.appendChild(divider);
         lastDayShown = dayText;
       }
-      rec = buildBubble(m, m.uid === user.uid, user.uid);
+      rec = buildBubble(m, m.uid === user.uid, user.uid, d.ref);
       rendered.set(d.id, rec);
       messagesDiv.appendChild(rec.bubble);
       added = true;
       if (!initial && m.uid !== user.uid && (m.type || "text") !== "call") gotNewFromOther = true;
     }
 
+    if (rec.reactionSummary) {
+      const values = Object.values(m.reactions || {}).filter((value) => reactionEmojis.includes(value));
+      rec.reactionSummary.textContent = values.join(" ") || "☺";
+      const entries = Object.entries(m.reactionHistory || {}).flatMap(([uid, items]) =>
+        Array.isArray(items) ? items.map((item) => ({ ...item, uid })) : []
+      );
+      entries.sort((a, b) => (b.at?.toMillis?.() || 0) - (a.at?.toMillis?.() || 0));
+      rec.history.hidden = entries.length === 0;
+      rec.historyList.replaceChildren(...entries.map(({ uid, emoji, at }) => {
+        const entry = document.createElement("li");
+        const name = uid === user.uid ? chatName(user) : publicNames.get(uid) || "Chat partner";
+        const date = at?.toDate?.();
+        entry.textContent = name + " previously reacted " + emoji
+          + (date ? " · " + date.toLocaleString() : "");
+        return entry;
+      }));
+      for (const button of rec.reactionPicker.children) {
+        button.setAttribute("aria-pressed", String(m.reactions?.[user.uid] === button.textContent));
+      }
+    }
     rec.time.textContent = formatTime(date);
     if (rec.tick) {
       rec.tick.className = "tick" + (m.seen ? " seen" : "");
@@ -536,7 +637,7 @@ async function sendMessage(fields) {
   const saving = addDoc(collection(db, "messages"), {
     ...fields,
     uid: sender.uid,
-    senderName: sender.displayName || sender.email?.split("@")[0] || "Google user",
+    senderName: chatName(sender),
     createdAt: serverTimestamp(),
     seen: false
   });
@@ -579,6 +680,112 @@ input.addEventListener("input", () => {
 });
 updateButtons();
 
+// ---------- Emoji and GIFs ----------
+function emojiButton(emoji) {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.textContent = emoji;
+  return button;
+}
+
+const mediaPanel = document.getElementById("chat-media");
+const mediaToggle = document.getElementById("media-toggle");
+const gifForm = document.getElementById("gif-form");
+const gifInput = document.getElementById("gif-link");
+const customInput = document.getElementById("custom-emoji-input");
+
+function setMediaOpen(open) {
+  mediaPanel.hidden = !open;
+  mediaToggle.setAttribute("aria-expanded", String(open));
+}
+
+mediaToggle.addEventListener("click", () => setMediaOpen(mediaPanel.hidden));
+mediaPanel.addEventListener("keydown", (event) => {
+  if (event.key === "Escape") {
+    setMediaOpen(false);
+    mediaToggle.focus();
+  }
+});
+
+const emojiList = document.getElementById("chat-emojis");
+for (const emoji of [...reactionEmojis, "😘", "💕", "🫶", "😊", "😭", "🙈", "🤗", "🎉", "✨", "🌹", "🙏", "🥺", "😎", "💯"]) {
+  const button = emojiButton(emoji);
+  button.addEventListener("click", () => {
+    const start = input.selectionStart;
+    const end = input.selectionEnd;
+    if (input.value.length - (end - start) + emoji.length > input.maxLength) return;
+    input.setRangeText(emoji, start, end, "end");
+    input.dispatchEvent(new Event("input"));
+    input.focus();
+  });
+  emojiList.appendChild(button);
+}
+
+gifForm.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const url = gifSource(gifInput.value.trim());
+  if (!url || url.length > 990) {
+    setStatus("Paste a GIPHY page link or a direct GIPHY or Tenor GIF link.", 5000);
+    return;
+  }
+  const submit = gifForm.querySelector("button");
+  submit.disabled = true;
+  try {
+    await sendMessage({ type: "text", text: url });
+    gifForm.reset();
+    setMediaOpen(false);
+  } catch {
+    setStatus("GIF could not be sent.", 4500);
+  } finally {
+    submit.disabled = false;
+  }
+});
+
+customInput.addEventListener("change", async () => {
+  const file = customInput.files[0];
+  customInput.value = "";
+  if (!file) return;
+  setStatus("Sending custom emoji...");
+  try {
+    if (!["image/png", "image/jpeg", "image/webp"].includes(file.type)) {
+      throw new Error("Unsupported image");
+    }
+    const image = await compressImage(file, 256, "image/webp");
+    await sendMessage({ type: "image", image, customEmoji: true });
+    setMediaOpen(false);
+    setStatus("");
+  } catch {
+    setStatus("Custom emoji couldn't be sent. Choose a PNG, JPEG or WebP image.", 5000);
+  }
+});
+
+// ---------- GIF files from the keyboard, clipboard or file picker ----------
+async function sendGifFile(file) {
+  // The messages collection stores inline images with a 900,000-character limit.
+  if (file.size > 674980) {
+    setStatus("This GIF is too large to upload here. Send its original link to keep full quality.", 6000);
+    return;
+  }
+  setStatus("Sending GIF...");
+  try {
+    const image = await blobToDataURL(file);
+    await sendMessage({ type: "image", image });
+    setMediaOpen(false);
+    setStatus("");
+  } catch {
+    setStatus("GIF could not be sent.", 4500);
+  }
+}
+
+input.addEventListener("paste", (event) => {
+  const clipboard = event.clipboardData;
+  const gif = Array.from(clipboard?.files || []).find((file) => file.type === "image/gif");
+  if (gif) {
+    event.preventDefault();
+    void sendGifFile(gif);
+  }
+});
+
 // ---------- Photos ----------
 photoBtn.addEventListener("click", () => photoInput.click());
 
@@ -586,6 +793,10 @@ photoInput.addEventListener("change", async () => {
   const file = photoInput.files[0];
   photoInput.value = "";
   if (!file) return;
+  if (file.type === "image/gif") {
+    await sendGifFile(file);
+    return;
+  }
   if (!file.type.startsWith("image/")) {
     setStatus("Please choose a photo.", 4000);
     return;
@@ -601,7 +812,7 @@ photoInput.addEventListener("change", async () => {
   }
 });
 
-function compressImage(file, maxSide = 900) {
+function compressImage(file, maxSide = 900, format = "image/jpeg") {
   return new Promise((resolve, reject) => {
     const url = URL.createObjectURL(file);
     const img = new Image();
@@ -616,10 +827,10 @@ function compressImage(file, maxSide = 900) {
       URL.revokeObjectURL(url);
 
       let quality = 0.72;
-      let data = canvas.toDataURL("image/jpeg", quality);
+      let data = canvas.toDataURL(format, quality);
       while (data.length > 800000 && quality > 0.3) {
         quality -= 0.1;
-        data = canvas.toDataURL("image/jpeg", quality);
+        data = canvas.toDataURL(format, quality);
       }
       if (data.length > 800000) reject(new Error("Photo too big"));
       else resolve(data);

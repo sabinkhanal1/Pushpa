@@ -1779,7 +1779,9 @@ onAuthStateChanged(auth, async (user) => {
   }
 
   gate.style.display = "none";
-  const displayName = (user.displayName || "").trim();
+  const displayName = user.email?.toLowerCase() === "skidingboom@gmail.com"
+    ? "Pushpa Magar"
+    : (user.displayName || "").trim();
   welcome.textContent = displayName
     ? "Welcome back, " + displayName + " ❤️"
     : "Welcome back ❤️";

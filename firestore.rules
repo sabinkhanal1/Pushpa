@@ -5,7 +5,7 @@ service cloud.firestore {
     function isAllowed() {
       return request.auth != null
         && request.auth.token.email_verified == true
-        && request.auth.token.email in ['sabinkhanal809@gmail.com', 'huntersabin22@gmail.com'];
+        && request.auth.token.email in ['sabinkhanal809@gmail.com', 'huntersabin22@gmail.com', 'skidingboom@gmail.com'];
     }
 
     function isAdmin() {
@@ -19,6 +19,7 @@ service cloud.firestore {
 
       allow create: if isAllowed()
         && request.resource.data.uid == request.auth.uid
+        && !request.resource.data.keys().hasAny(['reactions', 'reactionTimes', 'reactionHistory'])
         && request.resource.data.seen == false
         && (
           (request.resource.data.type == 'text'
@@ -44,6 +45,30 @@ service cloud.firestore {
         && resource.data.uid != request.auth.uid
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['seen', 'seenAt']);
 
+      function validReaction() {
+        let uid = request.auth.uid;
+        let before = resource.data.get('reactions', {});
+        let after = request.resource.data.get('reactions', {});
+        let beforeTimes = resource.data.get('reactionTimes', {});
+        let afterTimes = request.resource.data.get('reactionTimes', {});
+        let beforeHistory = resource.data.get('reactionHistory', {});
+        let afterHistory = request.resource.data.get('reactionHistory', {});
+        let previous = before.get(uid, null);
+        let history = beforeHistory.get(uid, []);
+        return request.resource.data.diff(resource.data).affectedKeys()
+            .hasOnly(['reactions', 'reactionTimes', 'reactionHistory'])
+          && after.diff(before).affectedKeys().hasOnly([uid])
+          && afterTimes.diff(beforeTimes).affectedKeys().hasOnly([uid])
+          && afterHistory.diff(beforeHistory).affectedKeys().hasOnly([uid])
+          && after[uid] in ['❤️', '👍', '😂', '😮', '😢', '😡', '🥰', '🔥']
+          && after[uid] != previous
+          && afterTimes[uid] == request.time
+          && afterHistory[uid] == (previous == null ? history : history.concat([
+            {'emoji': previous, 'at': beforeTimes.get(uid, null)}
+          ]));
+      }
+
+      allow update: if isAllowed() && validReaction();
       allow update, delete: if isAdmin();
     }
 

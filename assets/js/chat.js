@@ -617,7 +617,7 @@ function render(user, initial) {
 
 // ---------- Seen ----------
 function markSeen(user) {
-  if (document.visibilityState !== "visible") return;
+  if (user.email?.toLowerCase() !== partnerEmail || document.visibilityState !== "visible") return;
   lastDocs.forEach((d) => {
     const m = d.data();
     if (m.uid !== user.uid && m.seen !== true) {

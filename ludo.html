@@ -49,9 +49,20 @@
     #board-wrap { width: min(calc(100vw - 20px), 560px, 60vh); width: min(calc(100vw - 20px), 560px, 60dvh); aspect-ratio: 1; }
     #board {
       position: relative; width: 100%; height: 100%; background: #fff; border-radius: 12px;
-      overflow: hidden; box-shadow: 0 10px 40px rgba(0,0,0,0.5);
+      overflow: hidden;
+      transform: perspective(950px) rotateX(9deg) rotate(var(--board-angle, 0deg));
+      box-shadow: 0 7px 0 #41182d, 0 10px 0 #2a0c1d, 0 17px 30px #0008;
+      transition: transform .32s ease;
     }
-    #board.flip { transform: rotate(180deg); }
+    .colour-picker {
+      display: flex; align-items: center; justify-content: center;
+      gap: 8px; flex-wrap: wrap; font-size: 14px; margin-bottom: 4px;
+    }
+    .colour-picker select {
+      font: inherit; font-size: 16px; border: 0; border-radius: 8px; padding: 5px 8px;
+    }
+    #colour-error:empty { display: none; }
+    .entry-rule { font-size: 13px; color: #ffe3ed; }
     .cell { position: absolute; display: flex; align-items: center; justify-content: center; }
     .cell.track { box-shadow: inset 0 0 0 1px rgba(0,0,0,0.25); }
     .cell.star::after { content: "★"; color: #9e9e9e; font-size: min(3.4vw, 18px); line-height: 1; }
@@ -61,17 +72,16 @@
     .slot { position: absolute; width: 8.5%; aspect-ratio: 1; border-radius: 50%; background: rgba(0,0,0,0.12); transform: translate(-50%, -50%); }
 
     .piece {
-      position: absolute; width: 4.6%; aspect-ratio: 1; border-radius: 50%;
+      position: absolute; width: 5.2%; aspect-ratio: 1; border-radius: 50%;
       transform: translate(-50%, -50%);
-      transition: left 0.35s ease, top 0.35s ease;
-      border: 2px solid rgba(0,0,0,0.55);
-      box-shadow: 0 2px 5px rgba(0,0,0,0.45);
+      border: 1px solid #0008;
+      background: radial-gradient(circle at 32% 25%, #fff9, transparent 35%),
+        linear-gradient(145deg, var(--token-colour) 55%, #23101c);
+      box-shadow: inset 0 1px 2px #fff8, 0 3px 0 #23101c, 0 5px 6px #0008;
       z-index: 2;
     }
-    .piece.host { background: radial-gradient(circle at 35% 30%, #ff8a80, #e53935 55%, #b71c1c); }
-    .piece.guest { background: radial-gradient(circle at 35% 30%, #fff59d, #fbc02d 55%, #f57f17); }
-    .piece.can { cursor: pointer; z-index: 5; animation: pulse 0.8s infinite; border-color: #fff; }
-    @keyframes pulse { 0%,100% { box-shadow: 0 0 0 0 rgba(255,255,255,0.9); } 50% { box-shadow: 0 0 0 8px rgba(255,255,255,0); } }
+    .piece.can { cursor: pointer; z-index: 5; outline: 2px solid #fff; animation: pulse 1s infinite; }
+    @keyframes pulse { 50% { outline-offset: 3px; } }
 
     .dice-row { display: flex; align-items: center; gap: 16px; }
     #dice {
@@ -95,7 +105,7 @@
     @keyframes consolation { 50% { transform: scale(1.14); } }
     @keyframes result-in { from { opacity: 0; transform: translateY(18px) scale(.85); } }
     @media (prefers-reduced-motion: reduce) {
-      .piece, #end .card, #end[data-result] .big { transition: none; animation: none; }
+      #board, .piece, #end .card, #end[data-result] .big { transition: none; animation: none; }
     }
     #roll-btn {
       padding: 14px 26px; border: none; border-radius: 28px; font-size: 18px; font-weight: 700; cursor: pointer; color: #fff;
@@ -219,12 +229,24 @@
       <div class="pl" id="pl-host"><span class="dot" style="background:#e53935"></span><span class="n" id="n-host"></span></div>
       <div class="pl" id="pl-guest"><span class="dot" style="background:#fbc02d"></span><span class="n" id="n-guest"></span></div>
     </div>
+    <div class="colour-picker" id="colour-picker">
+      <label for="piece-colour">Your colour</label>
+      <select id="piece-colour">
+        <option value="">Automatic</option>
+        <option value="red">Red</option>
+        <option value="green">Green</option>
+        <option value="yellow">Yellow</option>
+        <option value="blue">Blue</option>
+      </select>
+      <span id="colour-error" role="status"></span>
+    </div>
     <div id="board-wrap"><div id="board"></div><div id="board-die" aria-hidden="true" hidden></div></div>
     <div class="dice-row">
       <div id="dice">🎲</div>
       <button id="roll-btn" type="button">Roll</button>
     </div>
     <div id="status" role="status"></div>
+    <p class="entry-rule">Roll a 1 to bring a token out. A 6 gives you another roll after a move.</p>
     <div class="reaction-area" id="reaction-area" hidden>
       <div class="reaction-label">How's the game going? Send a reaction</div>
       <div class="reaction-row" aria-label="Game reactions">
@@ -323,8 +345,21 @@
       yellow: [[11, 11], [13, 11], [11, 13], [13, 13]],
       blue:   [[2, 11], [4, 11], [2, 13], [4, 13]]
     };
-    const SIDE_COLOR = { host: "red", guest: "yellow" };
-    const FINISH_BASE = { red: [6.85, 7.5], yellow: [8.15, 7.5] };
+    const DEFAULT_COLOURS = { host: "red", guest: "yellow" };
+    const BOARD_ANGLE = { red: 0, green: -90, yellow: 180, blue: 90 };
+    const FINISH_BASE = { red: [6.85, 7.5], green: [7.5, 6.85], yellow: [8.15, 7.5], blue: [7.5, 8.15] };
+    const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)");
+    const travelAnimations = new WeakMap();
+
+    function gameColours(game) {
+      const chosen = game.colours || {};
+      const host = Object.hasOwn(COLORS, chosen.host) ? chosen.host : null;
+      const guest = Object.hasOwn(COLORS, chosen.guest) ? chosen.guest : null;
+      return {
+        host: host || (guest === DEFAULT_COLOURS.host ? "green" : DEFAULT_COLOURS.host),
+        guest: guest && guest !== host ? guest : (host === DEFAULT_COLOURS.guest ? "blue" : DEFAULT_COLOURS.guest)
+      };
+    }
     const U = 100 / 15;
 
     const board = document.getElementById("board");
@@ -381,7 +416,7 @@
     // ================= Game rules =================
     function canMove(p, dice) {
       if (p === 56) return false;
-      if (p === -1) return dice === 6;
+      if (p === -1) return dice === 1;
       return p + dice <= 56;
     }
     function movableList(arr, dice) {
@@ -392,8 +427,7 @@
     function otherSide(s) { return s === "host" ? "guest" : "host"; }
     function shortName(n) { return (n || "Player").split(" ")[0]; }
 
-    function pieceXY(side, p, i) {
-      const col = SIDE_COLOR[side];
+    function pieceXY(col, p, i) {
       if (p === -1) return { x: YARD[col][i][0], y: YARD[col][i][1] };
       if (p <= 50) {
         const [r, c] = PATH[(START_IDX[col] + p) % 52];
@@ -404,7 +438,10 @@
         return { x: c + 0.5, y: r + 0.5 };
       }
       const [bx, by] = FINISH_BASE[col];
-      return { x: bx, y: by + (i - 1.5) * 0.3 };
+      const spread = (i - 1.5) * 0.3;
+      return col === "green" || col === "blue"
+        ? { x: bx + spread, y: by }
+        : { x: bx, y: by + spread };
     }
 
     function appendGameFeed(game, entry) {
@@ -416,7 +453,7 @@
       if (captured) return "🔥 " + name + " sent an opponent’s token back to the yard!";
       if (position === 56) return "🏠 " + name + " got a token home!";
       if (position === 55) return "😬 " + name + " needs a one to get that token home.";
-      if (entered) return "🎲 " + name + " brought a token onto the board and rolls again.";
+      if (entered) return "🎲 " + name + " brought a token onto the board.";
       if (safe) return "🛡️ " + name + " landed on a safe square.";
       if (exposed) return "👀 Risky move! The opponent could capture " + name + "’s token on the next roll.";
       if (extra) return "🎲 " + name + " moves and rolls again.";
@@ -425,6 +462,7 @@
 
     function computeMove(s, side, idx) {
       const dice = s.dice;
+      const colours = gameColours(s);
       const mine = s.pieces[side].slice();
       const opp = otherSide(side);
       const oppPieces = s.pieces[opp].slice();
@@ -433,11 +471,11 @@
       mine[idx] = np;
 
       let captured = false;
-      const abs = (START_IDX[SIDE_COLOR[side]] + np) % 52;
+      const abs = (START_IDX[colours[side]] + np) % 52;
       if (np <= 50) {
         if (!SAFE.has(abs)) {
           oppPieces.forEach((q, i) => {
-            if (q >= 0 && q <= 50 && (START_IDX[SIDE_COLOR[opp]] + q) % 52 === abs) {
+            if (q >= 0 && q <= 50 && (START_IDX[colours[opp]] + q) % 52 === abs) {
               oppPieces[i] = -1;
               captured = true;
             }
@@ -458,7 +496,7 @@
       const safe = np <= 50 && SAFE.has(abs);
       const exposed = !extra && np <= 50 && !safe && oppPieces.some((q) => {
         if (q < 0 || q >= 50) return false;
-        const distance = (abs - (START_IDX[SIDE_COLOR[opp]] + q) + 52) % 52;
+        const distance = (abs - (START_IDX[colours[opp]] + q) + 52) % 52;
         return distance >= 1 && distance <= 6 && q + distance <= 50;
       });
       const comment = moveComment(name, np, captured, won, exposed, safe, p === -1, extra);
@@ -512,6 +550,10 @@
     let reactionStateInitialized = false;
     let reactionToastTimer = null;
 
+    const colourPicker = document.getElementById("colour-picker");
+    const colourSelect = document.getElementById("piece-colour");
+    const colourError = document.getElementById("colour-error");
+    let savingColour = false;
     const gameFeed = document.getElementById("game-feed");
     const gameChatForm = document.getElementById("game-chat-form");
     const gameChatInput = document.getElementById("game-chat-input");
@@ -531,6 +573,39 @@
         return true;
       });
     }
+
+    function renderColourPicker() {
+      const chosen = state.colours || {};
+      const colours = gameColours(state);
+      colourPicker.hidden = state.status !== "playing" || state.rolls > 0;
+      colourSelect.disabled = savingColour;
+      colourSelect.value = chosen[mySide] || "";
+      colourSelect.options[0].textContent = "Automatic (" + colours[mySide] + ")";
+      for (const option of colourSelect.options) {
+        option.disabled = option.value !== "" && option.value === chosen[otherSide(mySide)];
+      }
+    }
+
+    colourSelect.addEventListener("change", async () => {
+      const choice = colourSelect.value;
+      colourError.textContent = "";
+      savingColour = true;
+      renderColourPicker();
+      try {
+        const saved = await updateGame((game, side) => {
+          if (game.status !== "playing" || game.rolls > 0 || game.dice != null) return;
+          const colours = game.colours || {};
+          if (choice && (!Object.hasOwn(COLORS, choice) || colours[otherSide(side)] === choice)) return;
+          return { colours: { ...colours, [side]: choice || null } };
+        });
+        if (!saved) colourError.textContent = "That colour is unavailable or the round has started.";
+      } catch {
+        colourError.textContent = "Could not save your colour. Try again.";
+      } finally {
+        savingColour = false;
+        renderColourPicker();
+      }
+    });
 
     gameChatForm.addEventListener("submit", async (event) => {
       event.preventDefault();
@@ -643,7 +718,12 @@
       // playing or finished
       msgbox.hidden = true;
       gameEl.hidden = false;
-      board.classList.toggle("flip", mySide === "guest");   // each player sees their own pieces on the left
+      const colours = gameColours(state);
+      board.style.setProperty("--board-angle", BOARD_ANGLE[colours[mySide]] + "deg");
+      for (const side of ["host", "guest"]) {
+        document.querySelector("#pl-" + side + " .dot").style.background = COLORS[colours[side]];
+      }
+      renderColourPicker();
 
       document.getElementById("n-host").textContent = shortName(state.hostName) + (mySide === "host" ? " (you)" : "");
       document.getElementById("n-guest").textContent = shortName(state.guestName) + (mySide === "guest" ? " (you)" : "");
@@ -717,15 +797,36 @@
       setTimeout(hideBoardDie, duration + 180);
     }
 
+    function animateTravel(token, colour, from, to, index) {
+      travelAnimations.get(token)?.cancel();
+      if (reduceMotion.matches) return;
+      const path = [pieceXY(colour, from, index)];
+      if (from >= 0 && to > from) {
+        for (let step = from + 1; step < to; step++) {
+          path.push(pieceXY(colour, step, index));
+        }
+      }
+      const frames = path.map(({ x, y }) => ({ left: x * U + "%", top: y * U + "%" }));
+      frames.push({ left: token.style.left, top: token.style.top });
+      const animation = token.animate(frames, {
+        duration: Math.min(520, 160 + 60 * path.length),
+        easing: "linear"
+      });
+      travelAnimations.set(token, animation);
+    }
+
     function showTokenEffects() {
       const current = state.pieces;
+      const colours = gameColours(state);
       if (lastPieces) {
         const events = [];
         for (const side of ["host", "guest"]) {
           current[side].forEach((value, i) => {
             if (value === lastPieces[side][i]) return;
             const kind = value === -1 ? "capture" : value === 56 ? "home" : "move";
-            animateToken(pieceEls[side][i], kind);
+            const token = pieceEls[side][i];
+            animateTravel(token, colours[side], lastPieces[side][i], value, i);
+            animateToken(token, kind);
             events.push(kind);
           });
         }
@@ -769,9 +870,10 @@
 
     function renderPieces() {
       const items = [];
+      const colours = gameColours(state);
       ["host", "guest"].forEach((side) => {
         state.pieces[side].forEach((p, i) => {
-          const pos = pieceXY(side, p, i);
+          const pos = pieceXY(colours[side], p, i);
           items.push({ side, i, x: pos.x, y: pos.y });
         });
       });
@@ -789,6 +891,7 @@
       const movable = myTurn ? movableList(state.pieces[mySide], state.dice) : [];
       items.forEach((it) => {
         const el = pieceEls[it.side][it.i];
+        el.style.setProperty("--token-colour", COLORS[colours[it.side]]);
         el.style.left = (it.x * U) + "%";
         el.style.top = (it.y * U) + "%";
         el.classList.toggle("can", it.side === mySide && movable.includes(it.i));

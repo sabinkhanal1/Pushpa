@@ -170,6 +170,28 @@
       .reaction-spark { display: none; }
     }
 
+    .game-chat {
+      width: 100%; padding: 12px; border-radius: 16px;
+      background: rgba(0,0,0,.24);
+    }
+    .game-chat h2 { font-size: 16px; }
+    .game-feed {
+      max-height: 180px; overflow-y: auto; margin: 8px 0;
+      display: grid; gap: 6px; list-style: none;
+    }
+    .game-feed li {
+      padding: 6px 9px; border-radius: 9px; background: rgba(255,255,255,.1);
+      font-size: 14px; white-space: pre-wrap; overflow-wrap: anywhere;
+    }
+    .game-feed .commentary { color: #ffe5a1; }
+    .game-chat form { display: flex; gap: 8px; }
+    .game-chat input {
+      flex: 1; min-width: 0; padding: 8px 10px; border: 0;
+      border-radius: 10px; font: inherit; font-size: 16px;
+    }
+    #game-chat-error:empty { display: none; }
+    #game-chat-error { margin-top: 6px; font-size: 14px; }
+
     #end {
       position: fixed; inset: 0; z-index: 50; background: rgba(0,0,0,0.78);
       display: flex; align-items: center; justify-content: center;
@@ -226,7 +248,16 @@
         <div class="reaction-caption" id="reaction-caption"></div>
       </div>
     </div>
-    <div class="controls"><button id="quit-btn" class="pill danger" type="button">End game</button></div>
+    <section class="game-chat" aria-labelledby="game-chat-title">
+      <h2 id="game-chat-title">Game chat</h2>
+      <ol class="game-feed" id="game-feed" aria-label="Game chat and commentary" tabindex="0"></ol>
+      <form id="game-chat-form">
+        <input id="game-chat-input" aria-label="Message" placeholder="Type a message" maxlength="280" enterkeyhint="send" autocomplete="off" required>
+        <button id="game-chat-send" class="pill main" type="submit">Send</button>
+      </form>
+      <p id="game-chat-error" role="status"></p>
+    </section>
+    <div class="controls"><button id="quit-btn" class="pill danger" type="button">End game</button><button id="show-result-btn" class="pill" type="button" hidden>Show result</button></div>
   </div>
 
   <div id="end" hidden>
@@ -234,6 +265,7 @@
       <div class="big" id="end-icon">🎉</div>
       <h2 id="end-title"></h2>
       <div class="btns">
+        <button id="view-game-btn" class="pill" type="button">View game chat</button>
         <button id="again-btn" class="pill main" type="button">Play again</button>
         <a class="pill" href="chat.html">Back to chat</a>
       </div>
@@ -245,7 +277,7 @@
     import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
     import { getAuth, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
     import {
-      getFirestore, collection, doc, query, where, getDocs, onSnapshot, updateDoc, increment, serverTimestamp
+      getFirestore, collection, doc, query, where, getDocs, onSnapshot, updateDoc, runTransaction, serverTimestamp
     } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
     const firebaseConfig = {
@@ -375,6 +407,22 @@
       return { x: bx, y: by + (i - 1.5) * 0.3 };
     }
 
+    function appendGameFeed(game, entry) {
+      return [...(game.gameFeed || []).slice(-59), entry];
+    }
+
+    function moveComment(name, position, captured, won, exposed, safe, entered, extra) {
+      if (won) return "🎉 " + name + " wins!";
+      if (captured) return "🔥 " + name + " sent an opponent’s token back to the yard!";
+      if (position === 56) return "🏠 " + name + " got a token home!";
+      if (position === 55) return "😬 " + name + " needs a one to get that token home.";
+      if (entered) return "🎲 " + name + " brought a token onto the board and rolls again.";
+      if (safe) return "🛡️ " + name + " landed on a safe square.";
+      if (exposed) return "👀 Risky move! The opponent could capture " + name + "’s token on the next roll.";
+      if (extra) return "🎲 " + name + " moves and rolls again.";
+      return "➡️ " + name + " moved a token.";
+    }
+
     function computeMove(s, side, idx) {
       const dice = s.dice;
       const mine = s.pieces[side].slice();
@@ -385,8 +433,8 @@
       mine[idx] = np;
 
       let captured = false;
+      const abs = (START_IDX[SIDE_COLOR[side]] + np) % 52;
       if (np <= 50) {
-        const abs = (START_IDX[SIDE_COLOR[side]] + np) % 52;
         if (!SAFE.has(abs)) {
           oppPieces.forEach((q, i) => {
             if (q >= 0 && q <= 50 && (START_IDX[SIDE_COLOR[opp]] + q) % 52 === abs) {
@@ -407,7 +455,15 @@
       if (won) event = name + " won! 🎉";
       else if (extra) event += " and plays again";
 
+      const safe = np <= 50 && SAFE.has(abs);
+      const exposed = !extra && np <= 50 && !safe && oppPieces.some((q) => {
+        if (q < 0 || q >= 50) return false;
+        const distance = (abs - (START_IDX[SIDE_COLOR[opp]] + q) + 52) % 52;
+        return distance >= 1 && distance <= 6 && q + distance <= 50;
+      });
+      const comment = moveComment(name, np, captured, won, exposed, safe, p === -1, extra);
       const update = {
+        gameFeed: appendGameFeed(s, { text: comment }),
         pieces: side === "host" ? { host: mine, guest: oppPieces } : { host: oppPieces, guest: mine },
         dice: null,
         turn: won ? side : (extra ? side : opp),
@@ -455,6 +511,69 @@
     const seenReactionIds = { host: null, guest: null };
     let reactionStateInitialized = false;
     let reactionToastTimer = null;
+
+    const gameFeed = document.getElementById("game-feed");
+    const gameChatForm = document.getElementById("game-chat-form");
+    const gameChatInput = document.getElementById("game-chat-input");
+    const gameChatSend = document.getElementById("game-chat-send");
+    const gameChatError = document.getElementById("game-chat-error");
+    let renderedFeed = null;
+
+    function updateGame(action) {
+      const uid = me?.uid;
+      return runTransaction(db, async (transaction) => {
+        const game = (await transaction.get(ref)).data();
+        if (!game || (game.hostUid !== uid && game.guestUid !== uid)) return false;
+        const side = game.hostUid === uid ? "host" : "guest";
+        const update = action(game, side);
+        if (!update) return false;
+        transaction.update(ref, update);
+        return true;
+      });
+    }
+
+    gameChatForm.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      const draft = gameChatInput.value;
+      const text = draft.trim();
+      if (!text || gameChatSend.disabled) return;
+      gameChatSend.disabled = true;
+      gameChatError.textContent = "";
+      try {
+        const sent = await updateGame((game, side) => {
+          if (!["playing", "finished"].includes(game.status)) return;
+          return { gameFeed: appendGameFeed(game, { side, text }) };
+        });
+        if (!sent) {
+          gameChatError.textContent = "This game chat is closed.";
+        } else if (gameChatInput.value === draft) {
+          gameChatInput.value = "";
+        }
+      } catch {
+        gameChatError.textContent = "Could not send your message. Try again.";
+      } finally {
+        gameChatSend.disabled = false;
+      }
+    });
+
+    function renderGameFeed() {
+      const feed = state.gameFeed || [];
+      const signature = JSON.stringify(feed);
+      if (signature === renderedFeed) return;
+      const atEnd = gameFeed.scrollHeight - gameFeed.scrollTop - gameFeed.clientHeight < 24;
+      renderedFeed = signature;
+      gameFeed.replaceChildren(...feed.map(({ side, text }) => {
+        const row = document.createElement("li");
+        const label = document.createElement("strong");
+        label.textContent = side === mySide ? "You"
+          : side === "host" ? shortName(state.hostName)
+          : side === "guest" ? shortName(state.guestName) : "Ludo";
+        row.classList.toggle("commentary", !side);
+        row.append(label, " · " + text);
+        return row;
+      }));
+      if (atEnd) gameFeed.scrollTop = gameFeed.scrollHeight;
+    }
 
     onAuthStateChanged(auth, async (user) => {
       if (!user) {
@@ -540,7 +659,9 @@
       showTokenEffects();
       updateControls();
       updateReactionView();
+      renderGameFeed();
 
+      document.getElementById("show-result-btn").hidden = state.status !== "finished";
       if (state.status === "finished") {
         const iWon = state.winner === mySide;
         if (!resultShown) {
@@ -627,11 +748,14 @@
       busy = true;
       const v = randomDie();
       try {
-        await updateDoc(ref, {
-          dice: v,
-          lastRoll: v,
-          rolls: increment(1),
-          lastEvent: shortName(mySide === "host" ? state.hostName : state.guestName) + " rolled a " + v
+        await updateGame((game, side) => {
+          if (game.status !== "playing" || game.turn !== side || game.dice != null) return;
+          return {
+            dice: v,
+            lastRoll: v,
+            rolls: (game.rolls || 0) + 1,
+            lastEvent: shortName(side === "host" ? game.hostName : game.guestName) + " rolled a " + v
+          };
         });
       } catch (e) { /* ignore */ }
       busy = false;
@@ -676,7 +800,12 @@
       if (!movableList(state.pieces[mySide], state.dice).includes(i)) return;
       busy = true;
       try {
-        await updateDoc(ref, computeMove(state, mySide, i));
+        const { dice, rolls } = state;
+        await updateGame((game, side) => {
+          if (game.status !== "playing" || game.turn !== side || game.rolls !== rolls || game.dice !== dice) return;
+          if (!canMove(game.pieces[side][i], dice)) return;
+          return computeMove(game, side, i);
+        });
       } catch (e) { /* ignore */ }
       busy = false;
       if (state) updateControls();
@@ -779,14 +908,22 @@
 
       // nothing can move: pass the turn after a short pause
       if (isMyMove() && movableList(state.pieces[mySide], state.dice).length === 0 && !skipTimer) {
+        const { rolls } = state;
         skipTimer = setTimeout(async () => {
           skipTimer = null;
           if (!state || state.dice == null || state.turn !== mySide) return;
           try {
-            await updateDoc(ref, {
-              dice: null,
-              turn: otherSide(mySide),
-              lastEvent: shortName(mySide === "host" ? state.hostName : state.guestName) + " rolled a " + state.dice + " and could not move"
+            await updateGame((game, side) => {
+              if (game.status !== "playing" || game.turn !== side || game.rolls !== rolls ||
+                  game.dice == null || movableList(game.pieces[side], game.dice).length) return;
+              const name = shortName(side === "host" ? game.hostName : game.guestName);
+              const lastEvent = name + " rolled a " + game.dice + " and could not move";
+              return {
+                dice: null,
+                turn: otherSide(side),
+                lastEvent,
+                gameFeed: appendGameFeed(game, { text: "😅 " + lastEvent + "." })
+              };
             });
           } catch (e) { /* ignore */ }
         }, 1300);
@@ -798,6 +935,13 @@
       try {
         await updateDoc(ref, { status: "cancelled", lastEvent: shortName(mySide === "host" ? state.hostName : state.guestName) + " ended the game." });
       } catch (e) { /* ignore */ }
+    });
+
+    document.getElementById("show-result-btn").addEventListener("click", () => { endEl.hidden = false; });
+
+    document.getElementById("view-game-btn").addEventListener("click", () => {
+      endEl.hidden = true;
+      gameFeed.focus();
     });
 
     document.getElementById("again-btn").addEventListener("click", async () => {

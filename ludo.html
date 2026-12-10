@@ -36,7 +36,7 @@
     [hidden] { display: none !important; }
 
     #game { width: 100%; max-width: 560px; display: flex; flex-direction: column; align-items: center; gap: 10px; }
-    .players { display: flex; width: 100%; gap: 8px; }
+    .players { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); width: 100%; gap: 8px; }
     .pl {
       flex: 1; padding: 8px 10px; border-radius: 14px; font-size: 14px; font-weight: 600;
       background: rgba(255,255,255,0.1); border: 2px solid transparent;
@@ -228,6 +228,8 @@
     <div class="players">
       <div class="pl" id="pl-host"><span class="dot" style="background:#e53935"></span><span class="n" id="n-host"></span></div>
       <div class="pl" id="pl-guest"><span class="dot" style="background:#fbc02d"></span><span class="n" id="n-guest"></span></div>
+      <div class="pl" id="pl-bot1" hidden><span class="dot"></span><span class="n"></span></div>
+      <div class="pl" id="pl-bot2" hidden><span class="dot"></span><span class="n"></span></div>
     </div>
     <div class="colour-picker" id="colour-picker">
       <label for="piece-colour">Your colour</label>
@@ -240,13 +242,23 @@
       </select>
       <span id="colour-error" role="status"></span>
     </div>
+    <details class="colour-picker" id="round-settings">
+      <summary>Round settings</summary>
+      <div class="colour-picker">
+        <label>Bots <select id="bot-count"><option value="0">0</option><option value="1">1</option><option value="2">2</option></select></label>
+        <label id="bot-level-label">Difficulty <select id="bot-level"><option value="easy">Easy</option><option value="smart">Smart</option></select></label>
+        <label>Yard entry <select id="entry-roll"><option value="one">1 only</option><option value="six">6 only</option><option value="either">1 or 6</option></select></label>
+      </div>
+      <div class="colour-picker" id="bot-colours"></div>
+      <p class="entry-rule" id="settings-status" role="status"></p>
+    </details>
     <div id="board-wrap"><div id="board"></div><div id="board-die" aria-hidden="true" hidden></div></div>
     <div class="dice-row">
       <div id="dice">🎲</div>
       <button id="roll-btn" type="button">Roll</button>
     </div>
     <div id="status" role="status"></div>
-    <p class="entry-rule">Roll a 1 to bring a token out. A 6 gives you another roll after a move.</p>
+    <p class="entry-rule" id="entry-rule"></p>
     <div class="reaction-area" id="reaction-area" hidden>
       <div class="reaction-label">How's the game going? Send a reaction</div>
       <div class="reaction-row" aria-label="Game reactions">
@@ -351,16 +363,45 @@
     const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)");
     const travelAnimations = new WeakMap();
 
-    function gameColours(game) {
-      const chosen = game.colours || {};
-      const host = Object.hasOwn(COLORS, chosen.host) ? chosen.host : null;
-      const guest = Object.hasOwn(COLORS, chosen.guest) ? chosen.guest : null;
-      return {
-        host: host || (guest === DEFAULT_COLOURS.host ? "green" : DEFAULT_COLOURS.host),
-        guest: guest && guest !== host ? guest : (host === DEFAULT_COLOURS.guest ? "blue" : DEFAULT_COLOURS.guest)
-      };
+    const HUMANS = ["host", "guest"];
+    const BOTS = ["bot1", "bot2"];
+    const ALL_SIDES = [...HUMANS, ...BOTS];
+    const COLOUR_NAMES = Object.keys(COLORS);
+
+    function activeSides(game) {
+      return [...HUMANS, ...BOTS.slice(0, game.botCount || 0)];
     }
-    const U = 100 / 15;
+
+    function nextSide(game, side) {
+      const sides = activeSides(game);
+      return sides[(sides.indexOf(side) + 1) % sides.length];
+    }
+
+    function gameColours(game) {
+      const sides = activeSides(game);
+      const chosen = game.colours || {};
+      const colours = {};
+      const remaining = new Set(COLOUR_NAMES);
+      for (const group of [HUMANS, sides.slice(HUMANS.length)]) {
+        for (const side of group) {
+          if (remaining.delete(chosen[side])) colours[side] = chosen[side];
+        }
+        for (const side of group) {
+          if (colours[side]) continue;
+          const preferred = DEFAULT_COLOURS[side];
+          const colour = remaining.has(preferred) ? preferred : remaining.values().next().value;
+          remaining.delete(colour);
+          colours[side] = colour;
+        }
+      }
+      return colours;
+    }
+
+    function playerName(game, side) {
+      if (side === "host") return shortName(game.hostName);
+      if (side === "guest") return shortName(game.guestName);
+      return side === "bot1" ? "Bot 1" : "Bot 2";
+    }
 
     const board = document.getElementById("board");
 
@@ -402,8 +443,9 @@
     buildBoard();
 
     // pieces (created once, then moved)
-    const pieceEls = { host: [], guest: [] };
-    ["host", "guest"].forEach((side) => {
+    const pieceEls = {};
+    ALL_SIDES.forEach((side) => {
+      pieceEls[side] = [];
       for (let i = 0; i < 4; i++) {
         const el = document.createElement("div");
         el.className = "piece " + side;
@@ -414,14 +456,15 @@
     });
 
     // ================= Game rules =================
-    function canMove(p, dice) {
+    function canMove(p, dice, entryRoll) {
       if (p === 56) return false;
-      if (p === -1) return dice === 1;
+      if (p === -1) return entryRoll === "either" ? dice === 1 || dice === 6 : dice === (entryRoll === "six" ? 6 : 1);
       return p + dice <= 56;
     }
-    function movableList(arr, dice) {
+
+    function movableList(game, side) {
       const list = [];
-      arr.forEach((p, i) => { if (canMove(p, dice)) list.push(i); });
+      game.pieces[side].forEach((p, i) => { if (canMove(p, game.dice, game.entryRoll)) list.push(i); });
       return list;
     }
     function otherSide(s) { return s === "host" ? "guest" : "host"; }
@@ -453,62 +496,105 @@
       if (captured) return "🔥 " + name + " sent an opponent’s token back to the yard!";
       if (position === 56) return "🏠 " + name + " got a token home!";
       if (position === 55) return "😬 " + name + " needs a one to get that token home.";
-      if (entered) return "🎲 " + name + " brought a token onto the board.";
+      if (entered) return "🎲 " + name + " brought a token onto the board" + (extra ? " and rolls again." : ".");
       if (safe) return "🛡️ " + name + " landed on a safe square.";
       if (exposed) return "👀 Risky move! The opponent could capture " + name + "’s token on the next roll.";
       if (extra) return "🎲 " + name + " moves and rolls again.";
       return "➡️ " + name + " moved a token.";
     }
 
-    function computeMove(s, side, idx) {
-      const dice = s.dice;
-      const colours = gameColours(s);
-      const mine = s.pieces[side].slice();
-      const opp = otherSide(side);
-      const oppPieces = s.pieces[opp].slice();
-      const p = mine[idx];
-      const np = p === -1 ? 0 : p + dice;
-      mine[idx] = np;
+    function onTrack(position) {
+      return position >= 0 && position <= 50;
+    }
 
-      let captured = false;
-      const abs = (START_IDX[colours[side]] + np) % 52;
-      if (np <= 50) {
-        if (!SAFE.has(abs)) {
-          oppPieces.forEach((q, i) => {
-            if (q >= 0 && q <= 50 && (START_IDX[colours[opp]] + q) % 52 === abs) {
-              oppPieces[i] = -1;
-              captured = true;
+    function trackIndex(colour, position) {
+      return (START_IDX[colour] + position) % 52;
+    }
+
+    function threatens(colours, pieces, opponents, target) {
+      return opponents.some((opponent) => pieces[opponent].some((position) => {
+        if (!onTrack(position)) return false;
+        const distance = (target - trackIndex(colours[opponent], position) + 52) % 52;
+        return distance >= 1 && distance <= 6 && position + distance <= 50;
+      }));
+    }
+
+    function evaluateMove(game, side, index) {
+      const colours = gameColours(game);
+      const opponents = activeSides(game).filter((player) => player !== side);
+      const pieces = Object.fromEntries(activeSides(game).map((player) => [player, [...game.pieces[player]]]));
+      const previous = pieces[side][index];
+      const position = previous === -1 ? 0 : previous + game.dice;
+      pieces[side][index] = position;
+      const target = trackIndex(colours[side], position);
+      const safe = onTrack(position) && SAFE.has(target);
+      let captures = 0;
+      if (onTrack(position) && !safe) {
+        for (const opponent of opponents) {
+          pieces[opponent].forEach((p, i) => {
+            if (onTrack(p) && trackIndex(colours[opponent], p) === target) {
+              pieces[opponent][i] = -1;
+              captures++;
             }
           });
         }
       }
-      const reachedHome = np === 56;
-      const won = mine.every((x) => x === 56);
-      const extra = dice === 6 || captured || reachedHome;
-      const name = shortName(side === "host" ? s.hostName : s.guestName);
+      const home = position === 56;
+      const won = pieces[side].every((p) => p === 56);
+      const extra = game.dice === 6 || captures > 0 || home;
+      const exposed = onTrack(position) && !safe && threatens(colours, pieces, opponents, target);
+      return { pieces, position, safe, captures, home, won, extra, exposed, entered: previous === -1 };
+    }
 
-      let event = name + " moved";
-      if (captured) event = name + " captured a piece! 💥";
-      else if (reachedHome) event = name + " got a piece home 🏠";
-      if (won) event = name + " won! 🎉";
-      else if (extra) event += " and plays again";
-
-      const safe = np <= 50 && SAFE.has(abs);
-      const exposed = !extra && np <= 50 && !safe && oppPieces.some((q) => {
-        if (q < 0 || q >= 50) return false;
-        const distance = (abs - (START_IDX[colours[opp]] + q) + 52) % 52;
-        return distance >= 1 && distance <= 6 && q + distance <= 50;
-      });
-      const comment = moveComment(name, np, captured, won, exposed, safe, p === -1, extra);
+    function computeMove(game, side, index) {
+      const move = evaluateMove(game, side, index);
+      const name = playerName(game, side);
+      const { pieces, position, captures, won, extra, exposed, safe, entered } = move;
+      const comment = moveComment(name, position, captures > 0, won, exposed && !extra, safe, entered, extra);
       const update = {
-        gameFeed: appendGameFeed(s, { text: comment }),
-        pieces: side === "host" ? { host: mine, guest: oppPieces } : { host: oppPieces, guest: mine },
+        gameFeed: appendGameFeed(game, { text: comment }),
+        pieces,
         dice: null,
-        turn: won ? side : (extra ? side : opp),
-        lastEvent: event
+        turn: extra || won ? side : nextSide(game, side),
+        lastEvent: comment
       };
-      if (won) { update.status = "finished"; update.winner = side; }
+      if (won) Object.assign(update, { status: "finished", winner: side });
       return update;
+    }
+
+    function chooseBotMove(game, side, choices, random) {
+      if (game.botLevel !== "smart") return choices[Math.floor(random * choices.length)];
+      let best = choices[0];
+      let bestScore = -Infinity;
+      for (const index of choices) {
+        const move = evaluateMove(game, side, index);
+        const score = 1000 * Number(move.won) + 40 * move.captures + 35 * Number(move.home)
+          + 10 * Number(move.entered) + 8 * Number(move.safe) - 16 * Number(move.exposed) + move.position / 10;
+        if (score > bestScore) {
+          best = index;
+          bestScore = score;
+        }
+      }
+      return best;
+    }
+
+    function rollUpdate(game, side, die) {
+      return {
+        dice: die,
+        lastRoll: die,
+        rolls: (game.rolls || 0) + 1,
+        lastEvent: playerName(game, side) + " rolled a " + die
+      };
+    }
+
+    function passUpdate(game, side) {
+      const lastEvent = playerName(game, side) + " rolled a " + game.dice + " and could not move";
+      return {
+        dice: null,
+        turn: nextSide(game, side),
+        lastEvent,
+        gameFeed: appendGameFeed(game, { text: "😅 " + lastEvent + "." })
+      };
     }
 
     // ================= Screen helpers =================
@@ -554,6 +640,112 @@
     const colourSelect = document.getElementById("piece-colour");
     const colourError = document.getElementById("colour-error");
     let savingColour = false;
+    const roundSettings = document.getElementById("round-settings");
+    const botCount = document.getElementById("bot-count");
+    const botLevel = document.getElementById("bot-level");
+    const entryRoll = document.getElementById("entry-roll");
+    const settingsStatus = document.getElementById("settings-status");
+    const entryRule = document.getElementById("entry-rule");
+    let savingSettings = false;
+    let botTimer = null;
+    let botActionKey = null;
+
+    const botColours = Object.fromEntries(BOTS.map((side) => {
+      const label = document.createElement("label");
+      label.textContent = playerName({}, side) + " colour ";
+      const select = colourSelect.cloneNode(true);
+      select.removeAttribute("id");
+      label.append(select);
+      document.getElementById("bot-colours").append(label);
+      select.addEventListener("change", () => {
+        const choice = select.value;
+        saveSettings((game) => {
+          if (!activeSides(game).includes(side)) return;
+          const colours = gameColours(game);
+          if (choice && HUMANS.some((human) => colours[human] === choice)) return;
+          const chosen = { ...game.colours, [side]: choice || null };
+          const otherBot = BOTS.find((bot) => bot !== side && colours[bot] === choice);
+          if (choice && otherBot) chosen[otherBot] = colours[side];
+          return { colours: chosen };
+        });
+      });
+      return [side, { label, select }];
+    }));
+
+    function setupOpen(game) {
+      return game.status === "playing" && !(game.rolls > 0) && game.dice == null;
+    }
+
+    async function saveSettings(change) {
+      if (savingSettings) return;
+      savingSettings = true;
+      updateControls();
+      settingsStatus.textContent = "";
+      renderSettings();
+      try {
+        const saved = await updateGame((game, side) => {
+          if (side === "host" && setupOpen(game)) return change(game);
+        });
+        if (!saved) settingsStatus.textContent = "That setting is unavailable.";
+      } catch {
+        settingsStatus.textContent = "Could not save settings. Try again.";
+      } finally {
+        savingSettings = false;
+        if (state && mySide) {
+          renderSettings();
+          updateControls();
+        }
+      }
+    }
+
+    botCount.addEventListener("change", () => {
+      const count = Number(botCount.value);
+      saveSettings((game) => {
+        const pieces = { host: game.pieces.host, guest: game.pieces.guest };
+        const colours = { ...game.colours };
+        BOTS.forEach((side, i) => {
+          if (i < count) pieces[side] = game.pieces[side] || [-1, -1, -1, -1];
+          else delete colours[side];
+        });
+        return { botCount: count, pieces, colours };
+      });
+    });
+
+    botLevel.addEventListener("change", () => {
+      const level = botLevel.value;
+      saveSettings(() => ({ botLevel: level }));
+    });
+
+    entryRoll.addEventListener("change", () => {
+      const rule = entryRoll.value;
+      saveSettings(() => ({ entryRoll: rule }));
+    });
+
+    function renderSettings() {
+      const colours = gameColours(state);
+      const sides = activeSides(state);
+      const count = sides.length - HUMANS.length;
+      const rule = state.entryRoll || "one";
+      roundSettings.hidden = !setupOpen(state);
+      botCount.value = String(count);
+      botLevel.value = state.botLevel || "easy";
+      entryRoll.value = rule;
+      const locked = mySide !== "host" || savingSettings;
+      for (const select of [botCount, botLevel, entryRoll]) select.disabled = locked;
+      document.getElementById("bot-level-label").hidden = !count;
+      for (const side of BOTS) {
+        const { label, select } = botColours[side];
+        label.hidden = !sides.includes(side);
+        select.disabled = locked;
+        select.value = state.colours?.[side] || "";
+        select.options[0].textContent = "Automatic (" + colours[side] + ")";
+        for (const option of select.options) {
+          option.disabled = option.value !== "" && HUMANS.some((human) => colours[human] === option.value);
+        }
+      }
+      const die = { one: "a 1", six: "a 6", either: "a 1 or a 6" }[rule];
+      entryRule.textContent = "Roll " + die + " to bring a token out. A 6 gives another roll after a legal move.";
+    }
     const gameFeed = document.getElementById("game-feed");
     const gameChatForm = document.getElementById("game-chat-form");
     const gameChatInput = document.getElementById("game-chat-input");
@@ -577,7 +769,7 @@
     function renderColourPicker() {
       const chosen = state.colours || {};
       const colours = gameColours(state);
-      colourPicker.hidden = state.status !== "playing" || state.rolls > 0;
+      colourPicker.hidden = !setupOpen(state);
       colourSelect.disabled = savingColour;
       colourSelect.value = chosen[mySide] || "";
       colourSelect.options[0].textContent = "Automatic (" + colours[mySide] + ")";
@@ -591,19 +783,29 @@
       colourError.textContent = "";
       savingColour = true;
       renderColourPicker();
+      updateControls();
       try {
         const saved = await updateGame((game, side) => {
-          if (game.status !== "playing" || game.rolls > 0 || game.dice != null) return;
+          if (!setupOpen(game)) return;
           const colours = game.colours || {};
           if (choice && (!Object.hasOwn(COLORS, choice) || colours[otherSide(side)] === choice)) return;
-          return { colours: { ...colours, [side]: choice || null } };
+          const chosen = { ...colours, [side]: choice || null };
+          const humanColours = gameColours({ ...game, colours: chosen, botCount: 0 });
+          for (const bot of BOTS) {
+            if (Object.values(humanColours).includes(chosen[bot])) delete chosen[bot];
+          }
+          return { colours: chosen };
         });
         if (!saved) colourError.textContent = "That colour is unavailable or the round has started.";
       } catch {
         colourError.textContent = "Could not save your colour. Try again.";
       } finally {
         savingColour = false;
-        renderColourPicker();
+        if (state && mySide) {
+          renderColourPicker();
+          renderSettings();
+          updateControls();
+        }
       }
     });
 
@@ -652,6 +854,15 @@
 
     onAuthStateChanged(auth, async (user) => {
       if (!user) {
+        unsub?.();
+        unsub = null;
+        clearTimeout(botTimer);
+        clearTimeout(skipTimer);
+        botActionKey = null;
+        skipTimer = null;
+        me = null;
+        state = null;
+        mySide = null;
         showMsg("Please sign in on the chat page first.", [{ text: "Open chat", href: "chat.html", cls: "main" }]);
         return;
       }
@@ -720,15 +931,17 @@
       gameEl.hidden = false;
       const colours = gameColours(state);
       board.style.setProperty("--board-angle", BOARD_ANGLE[colours[mySide]] + "deg");
-      for (const side of ["host", "guest"]) {
-        document.querySelector("#pl-" + side + " .dot").style.background = COLORS[colours[side]];
+      const sides = activeSides(state);
+      for (const side of ALL_SIDES) {
+        const badge = document.getElementById("pl-" + side);
+        badge.hidden = !sides.includes(side);
+        if (badge.hidden) continue;
+        badge.querySelector(".dot").style.background = COLORS[colours[side]];
+        badge.querySelector(".n").textContent = playerName(state, side) + (side === mySide ? " (you)" : "");
+        badge.classList.toggle("active", state.status === "playing" && state.turn === side);
       }
       renderColourPicker();
-
-      document.getElementById("n-host").textContent = shortName(state.hostName) + (mySide === "host" ? " (you)" : "");
-      document.getElementById("n-guest").textContent = shortName(state.guestName) + (mySide === "guest" ? " (you)" : "");
-      document.getElementById("pl-host").classList.toggle("active", state.status === "playing" && state.turn === "host");
-      document.getElementById("pl-guest").classList.toggle("active", state.status === "playing" && state.turn === "guest");
+      renderSettings();
 
       // dice animation when a new roll arrives
       if (lastRollsSeen !== null && state.rolls > lastRollsSeen && state.dice != null) startRollAnimation(state.dice);
@@ -757,7 +970,7 @@
         document.getElementById("end-icon").textContent = iWon ? "🎉" : "😢";
         document.getElementById("end-title").textContent = iWon
           ? "You won! 🎉"
-          : shortName(state.winner === "host" ? state.hostName : state.guestName) + " won this time — next round is yours 💪";
+          : playerName(state, state.winner) + " won this time — next round is yours 💪";
       } else {
         clearTimeout(resultTimer);
         resultShown = false;
@@ -820,7 +1033,8 @@
       const colours = gameColours(state);
       if (lastPieces) {
         const events = [];
-        for (const side of ["host", "guest"]) {
+        for (const side of activeSides(state)) {
+          if (!lastPieces[side]) continue;
           current[side].forEach((value, i) => {
             if (value === lastPieces[side][i]) return;
             const kind = value === -1 ? "capture" : value === 56 ? "home" : "move";
@@ -845,18 +1059,14 @@
     const rollBtn = document.getElementById("roll-btn");
     rollBtn.addEventListener("click", async () => {
       unlockSound();
-      if (busy || rolling || !state || state.status !== "playing" || state.turn !== mySide || state.dice != null) return;
+      if (busy || savingSettings || savingColour || rolling || !state || state.status !== "playing" || state.turn !== mySide || state.dice != null) return;
       busy = true;
+      const key = turnKey(state);
       const v = randomDie();
       try {
         await updateGame((game, side) => {
-          if (game.status !== "playing" || game.turn !== side || game.dice != null) return;
-          return {
-            dice: v,
-            lastRoll: v,
-            rolls: (game.rolls || 0) + 1,
-            lastEvent: shortName(side === "host" ? game.hostName : game.guestName) + " rolled a " + v
-          };
+          if (game.status !== "playing" || game.turn !== side || turnKey(game) !== key || game.dice != null) return;
+          return rollUpdate(game, side, v);
         });
       } catch (e) { /* ignore */ }
       busy = false;
@@ -871,7 +1081,11 @@
     function renderPieces() {
       const items = [];
       const colours = gameColours(state);
-      ["host", "guest"].forEach((side) => {
+      const sides = activeSides(state);
+      for (const side of ALL_SIDES) {
+        pieceEls[side].forEach((token) => { token.hidden = !sides.includes(side); });
+      }
+      sides.forEach((side) => {
         state.pieces[side].forEach((p, i) => {
           const pos = pieceXY(colours[side], p, i);
           items.push({ side, i, x: pos.x, y: pos.y });
@@ -888,7 +1102,7 @@
       });
 
       const myTurn = isMyMove();
-      const movable = myTurn ? movableList(state.pieces[mySide], state.dice) : [];
+      const movable = myTurn ? movableList(state, mySide) : [];
       items.forEach((it) => {
         const el = pieceEls[it.side][it.i];
         el.style.setProperty("--token-colour", COLORS[colours[it.side]]);
@@ -900,13 +1114,14 @@
 
     async function onPieceClick(side, i) {
       if (busy || side !== mySide || !isMyMove()) return;
-      if (!movableList(state.pieces[mySide], state.dice).includes(i)) return;
+      if (!movableList(state, mySide).includes(i)) return;
       busy = true;
       try {
-        const { dice, rolls } = state;
+        const key = turnKey(state);
+        const { dice } = state;
         await updateGame((game, side) => {
-          if (game.status !== "playing" || game.turn !== side || game.rolls !== rolls || game.dice !== dice) return;
-          if (!canMove(game.pieces[side][i], dice)) return;
+          if (game.status !== "playing" || game.turn !== side || turnKey(game) !== key) return;
+          if (!canMove(game.pieces[side][i], dice, game.entryRoll)) return;
           return computeMove(game, side, i);
         });
       } catch (e) { /* ignore */ }
@@ -992,9 +1207,46 @@
       }
     }
 
+    function turnKey(game) {
+      return [game.round || 0, game.rolls || 0, game.turn, game.dice].join(":");
+    }
+
+    function scheduleBotTurn() {
+      if (!me || state.status !== "playing" || !BOTS.includes(state.turn)) {
+        clearTimeout(botTimer);
+        botActionKey = null;
+        return;
+      }
+      const key = turnKey(state);
+      if (botActionKey === key) return;
+      clearTimeout(botTimer);
+      botActionKey = key;
+      botTimer = setTimeout(async () => {
+        const die = randomDie();
+        const random = Math.random();
+        try {
+          // Either open player tab can run the bot. Only the matching turn can commit.
+          await updateGame((game) => {
+            if (game.status !== "playing" || turnKey(game) !== key) return;
+            const side = game.turn;
+            if (game.dice == null) return rollUpdate(game, side, die);
+            const choices = movableList(game, side);
+            return choices.length ? computeMove(game, side, chooseBotMove(game, side, choices, random))
+              : passUpdate(game, side);
+          });
+        } catch {
+          if (botActionKey === key) {
+            botActionKey = null;
+            if (state && mySide) scheduleBotTurn();
+          }
+        }
+      }, state.dice == null ? 700 : 1300);
+    }
+
     function updateControls() {
       const myTurn = state.status === "playing" && state.turn === mySide;
-      rollBtn.disabled = !(myTurn && state.dice == null && !rolling && !busy);
+      rollBtn.disabled = !(myTurn && state.dice == null && !rolling && !busy && !savingSettings && !savingColour);
+      scheduleBotTurn();
 
       if (state.dice == null && skipTimer) { clearTimeout(skipTimer); skipTimer = null; }
 
@@ -1002,31 +1254,24 @@
       if (state.status === "playing") {
         if (myTurn && state.dice == null) text = "Your turn. Roll the dice! 🎲";
         else if (myTurn && state.dice != null) {
-          text = movableList(state.pieces[mySide], state.dice).length ? "Tap a glowing piece to move it." : "No move possible...";
+          text = movableList(state, mySide).length ? "Tap a glowing piece to move it." : "No move possible...";
         } else if (!myTurn && state.dice == null) {
-          text = "Waiting for " + shortName(state.turn === "host" ? state.hostName : state.guestName) + " to roll...";
+          text = "Waiting for " + playerName(state, state.turn) + " to roll...";
         }
       }
       statusEl.textContent = text;
 
       // nothing can move: pass the turn after a short pause
-      if (isMyMove() && movableList(state.pieces[mySide], state.dice).length === 0 && !skipTimer) {
-        const { rolls } = state;
+      if (isMyMove() && movableList(state, mySide).length === 0 && !skipTimer) {
+        const key = turnKey(state);
         skipTimer = setTimeout(async () => {
           skipTimer = null;
           if (!state || state.dice == null || state.turn !== mySide) return;
           try {
             await updateGame((game, side) => {
-              if (game.status !== "playing" || game.turn !== side || game.rolls !== rolls ||
-                  game.dice == null || movableList(game.pieces[side], game.dice).length) return;
-              const name = shortName(side === "host" ? game.hostName : game.guestName);
-              const lastEvent = name + " rolled a " + game.dice + " and could not move";
-              return {
-                dice: null,
-                turn: otherSide(side),
-                lastEvent,
-                gameFeed: appendGameFeed(game, { text: "😅 " + lastEvent + "." })
-              };
+              if (game.status !== "playing" || game.turn !== side || turnKey(game) !== key ||
+                  game.dice == null || movableList(game, side).length) return;
+              return passUpdate(game, side);
             });
           } catch (e) { /* ignore */ }
         }, 1300);
@@ -1049,16 +1294,17 @@
 
     document.getElementById("again-btn").addEventListener("click", async () => {
       try {
-        await updateDoc(ref, {
+        await updateGame((game) => game.status === "finished" && ({
           status: "playing",
-          pieces: { host: [-1, -1, -1, -1], guest: [-1, -1, -1, -1] },
+          pieces: Object.fromEntries(activeSides(game).map((side) => [side, [-1, -1, -1, -1]])),
+          round: (game.round || 0) + 1,
           turn: "host",
           dice: null,
           lastRoll: null,
           rolls: 0,
           winner: null,
           lastEvent: "New game!"
-        });
+        }));
       } catch (e) { /* ignore */ }
     });
   </script>

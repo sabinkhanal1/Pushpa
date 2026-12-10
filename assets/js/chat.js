@@ -126,7 +126,13 @@ let publicNames = new Map();
 let lastDocs = [];
 let currentUser = null;
 const rendered = new Map();   // message id -> bubble details
-let lastDayShown = "";
+const MESSAGE_PAGE_SIZE = 60;
+const olderButton = document.createElement("button");
+olderButton.id = "load-older";
+olderButton.type = "button";
+const dayDividers = new Map();
+let messageLimit = MESSAGE_PAGE_SIZE;
+let loadingOlder = false;
 let firstRender = true;
 let hasLoaded = false;
 let profileSavedForUid = null;
@@ -272,9 +278,14 @@ function resetChatView() {
   actionSheet.close();
   actionTarget = null;
   setReplyTarget(null);
-  messagesDiv.innerHTML = "";
+  messagesDiv.replaceChildren(olderButton);
   rendered.clear();
-  lastDayShown = "";
+  dayDividers.clear();
+  messageLimit = MESSAGE_PAGE_SIZE;
+  loadingOlder = false;
+  olderButton.hidden = true;
+  olderButton.disabled = false;
+  olderButton.textContent = "Load older messages";
   firstRender = true;
   hasLoaded = false;
   lastDocs = [];
@@ -364,28 +375,64 @@ function refreshSenderLabels(user) {
 
 // ---------- Real-time messages ----------
 function listenForMessages(user) {
-  if (unsubscribe) unsubscribe();
+  unsubscribe?.();
+  unsubscribe = null;
   resetChatView();
-  const q = query(collection(db, "messages"), orderBy("createdAt"), limitToLast(60));
+  subscribeToMessages(user, MESSAGE_PAGE_SIZE);
+}
 
-  unsubscribe = onSnapshot(
+function subscribeToMessages(user, limit) {
+  const q = query(collection(db, "messages"), orderBy("createdAt"), limitToLast(limit + 1));
+  let waitingForFirstSnapshot = true;
+  const previous = unsubscribe;
+  const next = onSnapshot(
     q,
     (snapshot) => {
-      const initial = !hasLoaded;   // the first batch is old messages, so no sound
+      if (currentUser?.uid !== user.uid) return;
+      const expanded = waitingForFirstSnapshot && limit > messageLimit;
+      if (waitingForFirstSnapshot) {
+        waitingForFirstSnapshot = false;
+        previous?.();
+      }
+      const initial = !hasLoaded || expanded;
       hasLoaded = true;
-      lastDocs = snapshot.docs;
+      messageLimit = limit;
+      lastDocs = snapshot.docs.slice(-limit);
       saveChatProfile(user);
-      render(user, initial);
+      render(user, initial, expanded, snapshot.docs.length > limit);
       markSeen(user);
+      if (!loadingOlder || expanded) {
+        loadingOlder = false;
+        olderButton.disabled = false;
+        olderButton.textContent = "Load older messages";
+      }
     },
     (error) => {
-      if (error.code === "permission-denied") {
+      if (waitingForFirstSnapshot && limit > messageLimit) {
+        unsubscribe = previous;
+        loadingOlder = false;
+        olderButton.disabled = false;
+        olderButton.textContent = "Load older messages";
+        setStatus("Could not load older messages. Try again.", 4000);
+      } else if (error.code === "permission-denied") {
         signOut(auth);
         loginError.textContent = "This chat is private. This account isn't allowed in yet.";
       }
     }
   );
+  unsubscribe = () => {
+    next();
+    if (waitingForFirstSnapshot) previous?.();
+  };
 }
+
+olderButton.addEventListener("click", () => {
+  if (!currentUser || loadingOlder) return;
+  loadingOlder = true;
+  olderButton.disabled = true;
+  olderButton.textContent = "Loading older messages…";
+  subscribeToMessages(currentUser, messageLimit + MESSAGE_PAGE_SIZE);
+});
 
 function formatDay(date) {
   return date.toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" });
@@ -562,7 +609,24 @@ function buildBubble(m, isMine, myUid, messageRef) {
 
 // Only NEW messages are added to the page, so a voice message
 // that is playing is never interrupted by a refresh.
-function render(user, initial) {
+function render(user, initial, expanded, hasOlder) {
+  const top = messagesDiv.getBoundingClientRect().top;
+  const anchor = expanded && Array.from(messagesDiv.children).find((node) =>
+    node.classList.contains("msg") && node.getBoundingClientRect().bottom > top);
+  const anchorTop = anchor ? anchor.getBoundingClientRect().top : 0;
+  olderButton.hidden = !hasOlder;
+  const ids = new Set(lastDocs.map((doc) => doc.id));
+  for (const [id, record] of rendered) {
+    if (ids.has(id)) continue;
+    record.bubble.remove();
+    rendered.delete(id);
+  }
+  const visibleDays = new Set();
+  let position = olderButton.nextSibling;
+  function place(node) {
+    if (node === position) position = position.nextSibling;
+    else messagesDiv.insertBefore(node, position);
+  }
   let gotNewFromOther = false;
   const nearBottom =
     messagesDiv.scrollHeight - messagesDiv.scrollTop - messagesDiv.clientHeight < 150;
@@ -573,22 +637,26 @@ function render(user, initial) {
     const date = m.createdAt ? m.createdAt.toDate() : new Date();
     let rec = rendered.get(d.id);
 
-    if (!rec) {
-      const dayText = formatDay(date);
-      if (dayText !== lastDayShown) {
-        const divider = document.createElement("div");
+    const day = date.toDateString();
+    if (!visibleDays.has(day)) {
+      visibleDays.add(day);
+      let divider = dayDividers.get(day);
+      if (!divider) {
+        divider = document.createElement("div");
         divider.className = "day";
-        divider.textContent = dayText;
-        messagesDiv.appendChild(divider);
-        lastDayShown = dayText;
+        divider.textContent = formatDay(date);
+        dayDividers.set(day, divider);
       }
+      place(divider);
+    }
+    if (!rec) {
       rec = buildBubble(m, m.uid === user.uid, user.uid, d.ref);
       rendered.set(d.id, rec);
-      messagesDiv.appendChild(rec.bubble);
       added = true;
       if (!initial && m.uid !== user.uid && (m.type || "text") !== "call") gotNewFromOther = true;
     }
 
+    place(rec.bubble);
     rec.message = m;
     if (rec.badge) {
       const values = Object.values(m.reactions || {}).filter((value) => reactionEmojis.includes(value));
@@ -604,8 +672,15 @@ function render(user, initial) {
     }
   });
 
+  for (const [day, divider] of dayDividers) {
+    if (visibleDays.has(day)) continue;
+    divider.remove();
+    dayDividers.delete(day);
+  }
   if (actionSheet.open) refreshMessageActions();
-  if (added && (firstRender || nearBottom)) {
+  if (anchor?.isConnected) {
+    messagesDiv.scrollTop += anchor.getBoundingClientRect().top - anchorTop;
+  } else if (added && (firstRender || nearBottom)) {
     messagesDiv.scrollTop = messagesDiv.scrollHeight;
   }
   if (gotNewFromOther) {

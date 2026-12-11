@@ -4,56 +4,64 @@ import {
   collection, getFirestore, limitToLast, onSnapshot, orderBy, query
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
-const auth = getAuth(getApp());
-const db = getFirestore(getApp());
-const header = document.querySelector("#chat-box header");
-const logoutButton = document.getElementById("logout-btn");
+const app = getApp();
+const auth = getAuth(app);
+const db = getFirestore(app);
+const messageInput = document.getElementById("msg-input");
 const status = document.getElementById("status");
-
-const notificationButton = document.createElement("button");
-notificationButton.type = "button";
-notificationButton.id = "notification-btn";
-notificationButton.textContent = "🔔";
-notificationButton.setAttribute("aria-label", "Enable message notifications");
-notificationButton.title = "Enable message notifications";
-notificationButton.style.cssText = [
-  "background:rgba(255,255,255,.15)",
-  "color:#fff",
-  "border:1px solid rgba(255,255,255,.18)",
-  "padding:7px 10px",
-  "border-radius:16px",
-  "cursor:pointer",
-  "font-size:14px",
-  "min-width:40px"
-].join(";");
-header.insertBefore(notificationButton, logoutButton);
 
 let unsubscribeMessages = null;
 let initialSnapshot = true;
 let currentUid = null;
+let permissionPromptStarted = false;
 
-function updateButton() {
-  const supported = "Notification" in window;
-  if (!supported) {
-    notificationButton.textContent = "🔕";
-    notificationButton.title = "Notifications are not supported in this browser";
-    notificationButton.setAttribute("aria-label", notificationButton.title);
-    notificationButton.disabled = true;
-    return;
-  }
-  notificationButton.disabled = false;
-  const permission = Notification.permission;
-  notificationButton.textContent = permission === "granted" ? "🔔" : "🔕";
-  notificationButton.title = permission === "granted"
-    ? "Message notifications are enabled"
-    : permission === "denied"
-      ? "Notifications are blocked in browser settings"
-      : "Enable message notifications";
-  notificationButton.setAttribute("aria-label", notificationButton.title);
+function clearStatusLater(text) {
+  setTimeout(() => {
+    if (status.textContent === text) status.textContent = "";
+  }, 5000);
 }
 
+async function askForNotificationPermission() {
+  if (permissionPromptStarted) return;
+  permissionPromptStarted = true;
+
+  if (!("Notification" in window)) {
+    const text = "This browser does not support message notifications.";
+    status.textContent = text;
+    clearStatusLater(text);
+    return;
+  }
+
+  if (Notification.permission === "granted") return;
+  if (Notification.permission === "denied") {
+    const text = "Notifications are blocked. Allow them in your browser's site settings.";
+    status.textContent = text;
+    clearStatusLater(text);
+    return;
+  }
+
+  try {
+    const permission = await Notification.requestPermission();
+    if (permission === "granted") {
+      const text = "Message notifications enabled.";
+      status.textContent = text;
+      clearStatusLater(text);
+    } else if (permission === "denied") {
+      const text = "Notifications are blocked. Allow them in your browser's site settings.";
+      status.textContent = text;
+      clearStatusLater(text);
+    }
+  } catch (error) {
+    console.warn("Could not request notification permission.", error);
+  }
+}
+
+// Browsers require a user gesture. Ask once when the user first starts composing.
+messageInput.addEventListener("pointerdown", askForNotificationPermission, { once: true });
+messageInput.addEventListener("keydown", askForNotificationPermission, { once: true });
+
 function showNotification(message) {
-  if (!("Notification" in window) || Notification.permission !== "granted") return;
+  if (!(("Notification" in window)) || Notification.permission !== "granted") return;
   if (document.visibilityState === "visible" && document.hasFocus()) return;
 
   const title = message.senderName || "New chat message";
@@ -78,32 +86,6 @@ function showNotification(message) {
     console.warn("Could not display a chat notification.", error);
   }
 }
-
-notificationButton.addEventListener("click", async () => {
-  if (!("Notification" in window)) {
-    status.textContent = "This browser does not support message notifications.";
-    return;
-  }
-  try {
-    if (Notification.permission === "default") {
-      await Notification.requestPermission();
-    }
-    updateButton();
-    if (Notification.permission === "granted") {
-      status.textContent = "Message notifications enabled.";
-    } else if (Notification.permission === "denied") {
-      status.textContent = "Allow notifications for this site in your browser settings.";
-    }
-  } catch (error) {
-    status.textContent = "Could not enable notifications in this browser.";
-  }
-  setTimeout(() => {
-    if (status.textContent.includes("notification")) status.textContent = "";
-  }, 4000);
-});
-
-document.addEventListener("visibilitychange", updateButton);
-updateButton();
 
 onAuthStateChanged(auth, (user) => {
   unsubscribeMessages?.();

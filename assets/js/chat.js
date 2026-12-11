@@ -318,22 +318,35 @@ onAuthStateChanged(auth, (user) => {
 function saveChatProfile(user) {
   if (profileSavedForUid === user.uid) return;
   profileSavedForUid = user.uid;
-  const displayName = chatName(user);
+  const displayName = user.displayName || "";
+  const chatDisplayName = chatName(user);
   const createdAt = user.metadata?.creationTime ? new Date(user.metadata.creationTime) : null;
   const lastSignInAt = user.metadata?.lastSignInTime ? new Date(user.metadata.lastSignInTime) : null;
+  const providers = (user.providerData || []).map((item) => item.providerId);
   setDoc(doc(db, "chatUsers", user.uid), {
     uid: user.uid,
     email: user.email || "",
     displayName,
+    emailVerified: user.emailVerified === true,
     photoURL: user.photoURL || "",
-    providers: (user.providerData || []).map((item) => item.providerId),
+    providers,
     createdAt,
     authLastSignInAt: lastSignInAt,
     lastChatAccessAt: serverTimestamp()
   }, { merge: true }).catch(() => { profileSavedForUid = null; });
+  addDoc(collection(db, "chatLoginEvents"), {
+    uid: user.uid,
+    email: user.email || "",
+    displayName,
+    emailVerified: user.emailVerified === true,
+    photoURL: user.photoURL || "",
+    providers,
+    authLastSignInAt: lastSignInAt,
+    createdAt: serverTimestamp()
+  }).catch((error) => console.warn("Chat session activity could not be saved.", error));
   setDoc(doc(db, "chatPublicProfiles", user.uid), {
     uid: user.uid,
-    displayName,
+    displayName: chatDisplayName,
     updatedAt: serverTimestamp()
   }, { merge: true }).catch((error) => console.warn("Chat name profile could not be saved.", error));
 }

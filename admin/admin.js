@@ -18,7 +18,7 @@ const auth = getAuth(app);
 const db = getFirestore(app);
 const el = (id) => document.getElementById(id);
 const ADMIN_EMAIL = 'sabinkhanal809@gmail.com';
-const state = { user: null, userCursor: null, messageCursor: null, users: [], messages: [], calls: [], liveCalls: [], games: [], locations: [], busy: false };
+const state = { user: null, userCursor: null, messageCursor: null, users: [], logins: [], messages: [], calls: [], liveCalls: [], games: [], locations: [], busy: false };
 const editableFields = new Set(['type', 'text', 'image', 'audio', 'seen', 'mode', 'outcome', 'duration']);
 
 function make(tag, className, value) {
@@ -111,7 +111,7 @@ async function loadDashboard(reset) {
   if (reset) {
     state.userCursor = null;
     state.messageCursor = null;
-    state.users = []; state.messages = []; state.calls = [];
+    state.users = []; state.logins = []; state.messages = []; state.calls = [];
     state.liveCalls = []; state.games = []; state.locations = [];
   }
   el('refresh').disabled = true;
@@ -124,6 +124,14 @@ async function loadDashboard(reset) {
       getDocs(collection(db, 'locations'))
     ]);
     state.users = usersSnap.docs.map((item) => ({ uid: item.id, ...item.data() }));
+    try {
+      const loginSnap = await getDocs(query(collection(db, 'chatLoginEvents'), orderBy('createdAt', 'desc'), limit(100)));
+      state.logins = loginSnap.docs.map((item) => ({ id: item.id, ...item.data() }));
+    } catch (loginError) {
+      state.logins = [];
+      if (loginError?.code === 'permission-denied') showNotice('Publish the updated firestore.rules file to enable login activity history. Other dashboard sections are still available.');
+      else throw loginError;
+    }
     state.messages = messagesSnap.docs.map((item) => ({ id: item.id, ...item.data() }));
     el('more-messages').hidden = messagesSnap.docs.length < 50;
     state.calls = state.messages.filter((item) => item.type === 'call');
@@ -143,7 +151,9 @@ function renderAll() {
   el('messages-count').textContent = String(state.messages.length);
   el('calls-count').textContent = String(state.calls.length);
   el('games-count').textContent = String(state.games.length);
+  el('logins-count').textContent = String(state.logins.length);
   renderPeople();
+  renderLogins();
   renderMessages();
   renderCalls();
   renderLiveCalls();
@@ -153,17 +163,33 @@ function renderAll() {
 }
 function renderPeople() {
   const body = el('people-body'); body.replaceChildren();
-  if (!state.users.length) { emptyRow(body, 5, 'No profiles yet. Each person appears after opening the updated chat page.'); return; }
+  if (!state.users.length) { emptyRow(body, 7, 'No profiles yet. Each person appears after opening the updated chat page.'); return; }
   for (const user of state.users) {
     const row = make('tr');
     const person = make('td'); const info = make('div', 'person');
     const avatar = make('img', 'avatar'); avatar.alt = ''; avatar.src = user.photoURL || 'data:image/svg+xml,%3Csvg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"%3E%3Ccircle cx="16" cy="16" r="16" fill="%23eaf2ff"/%3E%3C/svg%3E';
     const names = make('div'); names.append(make('div', 'person-name', user.displayName || 'Unnamed account'), make('div', 'person-email', user.uid));
     info.append(avatar, names); person.append(info);
-    row.append(person, make('td', '', user.email || '—'), make('td', '', (user.providers || []).join(', ') || 'Google'), make('td', '', dateText(user.authLastSignInAt)), make('td', '', dateText(user.createdAt)));
+    row.append(person, make('td', '', user.email || '—'), make('td', '', (user.providers || []).join(', ') || 'Google'), make('td', '', user.emailVerified ? 'Verified' : 'Not verified'), make('td', '', dateText(user.authLastSignInAt)), make('td', '', dateText(user.createdAt)), make('td', '', dateText(user.lastChatAccessAt)));
     body.append(row);
   }
 }
+function renderLogins() {
+  const body = el('logins-body'); body.replaceChildren();
+  if (!state.logins.length) { emptyRow(body, 6, 'No session records yet. They will appear after an authenticated user opens the updated chat.'); return; }
+  for (const event of state.logins) {
+    const user = profileFor(event.uid) || event;
+    const row = make('tr');
+    const account = make('td');
+    const identity = make('div', 'person');
+    const avatar = make('img', 'avatar'); avatar.alt = ''; avatar.src = event.photoURL || user.photoURL || 'data:image/svg+xml,%3Csvg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"%3E%3Ccircle cx="16" cy="16" r="16" fill="%23eaf2ff"/%3E%3C/svg%3E';
+    const label = make('div'); label.append(make('div', 'person-name', event.displayName || user.displayName || 'Unnamed account'), make('div', 'person-email', event.uid || ''));
+    identity.append(avatar, label); account.append(identity);
+    row.append(account, make('td', '', event.email || user.email || '—'), make('td', '', (event.providers || user.providers || []).join(', ') || 'Google'), make('td', '', event.emailVerified ? 'Verified' : 'Not verified'), make('td', '', dateText(event.createdAt)), make('td', '', dateText(event.authLastSignInAt || user.authLastSignInAt)));
+    body.append(row);
+  }
+}
+
 function renderMessages() {
   const list = el('messages-list'); list.replaceChildren();
   if (!state.messages.length) { list.append(make('div', 'empty', 'No chat messages found.')); return; }
@@ -175,13 +201,22 @@ function renderMessages() {
     const row = make('article', 'message-row');
     const avatar = make('div', 'message-avatar', name.slice(0,1).toUpperCase());
     const content = make('div', 'message-content');
-    let preview = message.text || '';
-    if (message.type === 'image') preview = 'Photo attachment';
-    if (message.type === 'audio') preview = 'Voice message';
-    if (message.type === 'call') preview = (message.mode === 'video' ? 'Video' : 'Voice') + ' call · ' + callResult(message.outcome);
     const top = make('div', 'message-top');
     top.append(make('span', 'sender', isCall ? 'Started by ' + name : name), make('span', 'message-kind', message.type || 'text'), make('span', 'message-time', dateText(message.createdAt)));
-    content.append(top, make('div', 'message-preview', preview || '(empty message)'));
+    content.append(top);
+    const preview = make('div', 'message-preview');
+    if (message.type === 'audio' && typeof message.audio === 'string' && message.audio.startsWith('data:audio/')) {
+      preview.classList.add('voice-preview');
+      preview.append(make('span', 'voice-label', '♫ Voice message'));
+      const player = make('audio', 'voice-player'); player.controls = true; player.preload = 'none'; player.src = message.audio; preview.append(player);
+    } else if (message.type === 'image' && typeof message.image === 'string' && message.image.startsWith('data:image/')) {
+      const image = make('img', 'message-image'); image.src = message.image; image.alt = 'Chat image attachment'; image.loading = 'lazy'; preview.append(image);
+    } else if (message.type === 'call') {
+      preview.textContent = (message.mode === 'video' ? 'Video' : 'Voice') + ' call · ' + callResult(message.outcome);
+    } else {
+      preview.textContent = message.text || (message.type === 'image' ? 'Image attachment unavailable' : '(empty message)');
+    }
+    content.append(preview);
     const actions = make('div', 'message-actions');
     const edit = make('button', 'icon-button', '✎'); edit.type='button'; edit.title='Edit message'; edit.setAttribute('aria-label','Edit message'); edit.addEventListener('click',()=>openEditor(message.id));
     const remove = make('button', 'icon-button delete', '⌫'); remove.type='button'; remove.title='Delete message'; remove.setAttribute('aria-label','Delete message'); remove.addEventListener('click',()=>removeMessage(message.id));

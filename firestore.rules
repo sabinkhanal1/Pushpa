@@ -80,12 +80,33 @@ service cloud.firestore {
         && request.auth.uid == uid
         && request.resource.data.uid == uid
         && request.resource.data.email == request.auth.token.email
+        && request.resource.data.emailVerified == request.auth.token.email_verified
+        && request.resource.data.displayName is string
+        && request.resource.data.photoURL is string
+        && request.resource.data.providers is list
         && request.resource.data.keys().hasOnly([
-          'uid', 'email', 'displayName', 'photoURL', 'providers',
+          'uid', 'email', 'displayName', 'emailVerified', 'photoURL', 'providers',
           'createdAt', 'authLastSignInAt', 'lastChatAccessAt'
         ]);
 
       allow delete: if isAdmin();
+    }
+
+    match /chatLoginEvents/{eventId} {
+      allow read: if isAdmin();
+      allow create: if isAllowed()
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.email == request.auth.token.email
+        && request.resource.data.emailVerified == request.auth.token.email_verified
+        && request.resource.data.displayName is string
+        && request.resource.data.photoURL is string
+        && request.resource.data.providers is list
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.keys().hasOnly([
+          'uid', 'email', 'displayName', 'emailVerified', 'photoURL', 'providers',
+          'authLastSignInAt', 'createdAt'
+        ]);
+      allow update, delete: if false;
     }
 
     // Chat users can see only each other's public display names, not private account details.

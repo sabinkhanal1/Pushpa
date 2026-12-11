@@ -6,7 +6,7 @@
   <meta name="robots" content="noindex,nofollow">
   <meta name="theme-color" content="#eff6ff">
   <title>Pushpa · Chat admin</title>
-  <link rel="stylesheet" href="./admin.css?v=3">
+  <link rel="stylesheet" href="./admin.css?v=4">
 </head>
 <body>
   <header class="topbar">
@@ -42,7 +42,7 @@
 
     <section id="dashboard" hidden>
       <div class="page-heading">
-        <div><div class="eyebrow">YOUR APP · ALL ACTIVITY</div><h1>Dashboard</h1><p>People, messages, calls, games, and locations in one place.</p></div>
+        <div><div class="eyebrow"><span class="eyebrow-dot"></span> YOUR APP · ALL ACTIVITY</div><h1>Admin dashboard</h1><p>Chat accounts, media, calls, games, and shared locations.</p></div>
         <button id="refresh" class="button secondary">↻ <span>Refresh</span></button>
       </div>
       <div id="notice" class="notice" role="status" hidden></div>
@@ -52,11 +52,13 @@
         <article class="stat-card"><span class="stat-icon violet">💬</span><div><span class="stat-label">Messages</span><strong id="messages-count">—</strong><small>Recent records loaded</small></div></article>
         <article class="stat-card"><span class="stat-icon orange">📞</span><div><span class="stat-label">Calls</span><strong id="calls-count">—</strong><small>Call history records</small></div></article>
         <article class="stat-card"><span class="stat-icon green">🎲</span><div><span class="stat-label">Ludo games</span><strong id="games-count">—</strong><small>Saved game records</small></div></article>
+        <article class="stat-card"><span class="stat-icon cyan">↗</span><div><span class="stat-label">Chat sessions</span><strong id="logins-count">—</strong><small>Recent successful entries</small></div></article>
       </div>
 
       <nav class="tabs" aria-label="Dashboard sections">
         <button class="tab active" data-view="overview">Overview</button>
-        <button class="tab" data-view="people">People &amp; sign-ins</button>
+        <button class="tab" data-view="people">Accounts</button>
+        <button class="tab" data-view="logins">Login activity</button>
         <button class="tab" data-view="messages">Messages</button>
         <button class="tab" data-view="calls">Calls</button>
         <button class="tab" data-view="games">Ludo games</button>
@@ -88,7 +90,14 @@
       <section id="view-people" class="view" hidden>
         <article class="panel">
           <div class="panel-heading"><div><span class="panel-kicker">ACCOUNTS THAT OPEN THE CHAT</span><h2>People &amp; sign-ins</h2><p>Profiles are saved the next time each person opens the updated chat.</p></div></div>
-          <div class="table-wrap"><table><thead><tr><th>PERSON</th><th>GOOGLE ACCOUNT</th><th>PROVIDER</th><th>LAST SIGN-IN</th><th>ACCOUNT CREATED</th></tr></thead><tbody id="people-body"></tbody></table></div>
+          <div class="table-wrap"><table><thead><tr><th>FIREBASE PROFILE</th><th>GOOGLE ACCOUNT</th><th>PROVIDER</th><th>EMAIL VERIFIED</th><th>LAST SIGN-IN</th><th>ACCOUNT CREATED</th><th>LAST CHAT ACCESS</th></tr></thead><tbody id="people-body"></tbody></table></div>
+        </article>
+      </section>
+
+      <section id="view-logins" class="view" hidden>
+        <article class="panel">
+          <div class="panel-heading"><div><span class="panel-kicker">SUCCESSFUL CHAT ACCESS</span><h2>Recent login activity</h2><p>Each row is recorded when an authenticated account opens the chat. Failed Google sign-ins are not available to the browser app.</p></div></div>
+          <div class="table-wrap"><table><thead><tr><th>FIREBASE PROFILE</th><th>EMAIL</th><th>PROVIDER</th><th>VERIFIED</th><th>CHAT SESSION</th><th>FIREBASE LAST SIGN-IN</th></tr></thead><tbody id="logins-body"></tbody></table></div>
         </article>
       </section>
 
@@ -123,7 +132,7 @@
           <div id="locations-list" class="location-list"></div>
         </article>
       </section>
-      <footer>Dashboard data is protected by Firestore rules. Deleting a message cannot be undone.</footer>
+      <footer>Account details come from Firebase Authentication. Activity shows successful visits to the chat; failed sign-in attempts, passwords, cookies, and IP addresses are not available here. Deleting a message cannot be undone.</footer>
     </section>
   </main>
 
@@ -138,6 +147,6 @@
       <p id="edit-error" class="error" role="alert"></p>
     </form>
   </dialog>
-  <script type="module" src="./admin.js?v=7"></script>
+  <script type="module" src="./admin.js?v=8"></script>
 </body>
 </html>

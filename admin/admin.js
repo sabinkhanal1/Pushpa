@@ -371,7 +371,9 @@ function validatePhotoPackage(value) {
     const bytes = atob(photo.image.slice('data:image/webp;base64,'.length));
     if (bytes.slice(0,4) !== 'RIFF' || bytes.slice(8,12) !== 'WEBP') throw Error('Only real WebP images are supported.');
     names.add(photo.filename);
-    return {filename:photo.filename,caption:photo.caption.trim(),position:photo.position+15,placement:'gallery',source:'upload',image:photo.image};
+    const isChatProfile = /^chat-profile-(pushpa|sabin)\.webp$/.test(photo.filename);
+    if (isChatProfile && photo.placement !== 'archive') throw Error('Chat profile photos must use private archive placement.');
+    return {filename:photo.filename,caption:photo.caption.trim(),position:photo.position+15,placement:isChatProfile?'archive':'gallery',source:'upload',image:photo.image};
   });
 }
 function galleryCard(photo) {

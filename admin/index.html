@@ -134,8 +134,8 @@
 
       <section id="view-gallery" class="view" hidden>
         <article class="panel">
-          <div class="panel-heading"><div><h2>Us, so far · Private gallery</h2><p>Copy every existing photo into private Firebase storage, then verify the originals before removing the public copies.</p></div><button id="refresh-gallery" class="button secondary small">Refresh</button></div>
-          <div class="gallery-import"><h3>Existing website photos</h3><p class="help">22 originals: 15 gallery photos, 5 chat memories and 2 additional files. This copies the exact original bytes. Public copies remain until the final removal step.</p><button id="migrate-existing-gallery" class="button primary" type="button">Copy all 22 existing photos privately</button><p id="gallery-migration-status" class="help" role="status" aria-live="polite"></p></div>
+          <div class="panel-heading"><div><h2>Us, so far · Private gallery</h2><p>Personal photos are stored in private Firebase. Approved accounts can view them; only your admin account can add photos.</p></div><button id="refresh-gallery" class="button secondary small">Refresh</button></div>
+          <div class="gallery-import" hidden><button id="migrate-existing-gallery" type="button" disabled>Migration complete</button><p id="gallery-migration-status"></p></div>
           <form id="private-gallery-import" class="gallery-import">
             <label for="gallery-package">Choose private photo package (.json)</label>
             <input id="gallery-package" type="file" accept=".json,application/json" required>
@@ -186,6 +186,6 @@
       <p id="edit-error" class="error" role="alert"></p>
     </form>
   </dialog>
-  <script type="module" src="./admin.js?v=12"></script>
+  <script type="module" src="./admin.js?v=13"></script>
 </body>
 </html>

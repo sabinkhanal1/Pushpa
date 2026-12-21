@@ -5,7 +5,7 @@ import {
   updateDoc, deleteDoc, where, getCountFromServer, setDoc, serverTimestamp, getDocsFromServer, writeBatch
 } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
 
-import { readPrivatePhoto, writePrivatePhoto, fetchOriginalPhoto } from '/assets/js/private-gallery.js?v=1';
+import { readPrivatePhoto, writePrivatePhoto } from '/assets/js/private-gallery.js?v=1';
 
 const existingPhotoManifest = [
   {
@@ -361,7 +361,7 @@ function validatePhotoPackage(value) {
   if (value?.version !== 1 || !Array.isArray(value.photos) || value.photos.length < 1 || value.photos.length > 20) throw Error('Choose a valid private photo package (1–20 photos).');
   const names = new Set();
   return value.photos.map((photo) => {
-    if (!photo || typeof photo.filename !== 'string' || !/^[a-z0-9][a-z0-9-]{0,75}\\.webp$/.test(photo.filename) || names.has(photo.filename)) throw Error('Invalid or duplicate photo filename.');
+    if (!photo || typeof photo.filename !== 'string' || !/^[a-z0-9][a-z0-9-]{0,75}\.webp$/.test(photo.filename) || names.has(photo.filename)) throw Error('Invalid or duplicate photo filename.');
     if (typeof photo.caption !== 'string' || !photo.caption.trim() || photo.caption.length > 180) throw Error('A caption must be 1–180 characters.');
     if (!Number.isInteger(photo.position) || photo.position < 0 || photo.position > 10000) throw Error('Invalid photo order.');
     if (typeof photo.image !== 'string' || photo.image.length > 900000 || !photo.image.startsWith('data:image/webp;base64,')) throw Error('Invalid or oversized photo.');
@@ -434,32 +434,6 @@ el('private-gallery-import').addEventListener('submit',async event=>{
   finally{galleryImportBusy=false;el('gallery-package').disabled=false;el('gallery-import-submit').disabled=!stagedGallery.length || !galleryAdmin();}
 });
 el('refresh-gallery').addEventListener('click',()=>loadPrivateGallery());
-el('migrate-existing-gallery').addEventListener('click', async()=>{
-  if(!galleryAdmin()||galleryImportBusy)return;
-  if(!window.confirm('Copy all 22 existing public photos into the private gallery? This does not yet remove the public copies.'))return;
-  galleryImportBusy=true;
-  const uid=state.user.uid,button=el('migrate-existing-gallery'),status=el('gallery-migration-status');
-  button.disabled=true;el('gallery-import-submit').disabled=true;el('gallery-package').disabled=true;
-  let completed=0;
-  try {
-    for(const item of existingPhotoManifest){
-      if(!galleryAdmin()||state.user.uid!==uid)throw Error('Admin session ended.');
-      status.textContent='Verifying and copying '+(completed+1)+' of '+existingPhotoManifest.length+': '+item.filename;
-      const photo=await fetchOriginalPhoto(item);
-      await writePrivatePhoto(db,photo);
-      completed++;
-    }
-    if(galleryAdmin()&&state.user.uid===uid){
-      status.textContent=completed+'/22 original photos copied and byte-verified. Public copies still need to be removed.';
-      await loadPrivateGallery();
-    }
-  } catch(error){
-    if(galleryAdmin()&&state.user.uid===uid)status.textContent=completed+'/22 copied. '+explain(error)+' Retry safely when ready.';
-  } finally{
-    galleryImportBusy=false;button.disabled=false;el('gallery-package').disabled=false;
-    el('gallery-import-submit').disabled=!stagedGallery.length||!galleryAdmin();
-  }
-});
 
 function switchView(name) {
   document.querySelectorAll('.tab').forEach((tab) => tab.classList.toggle('active', tab.dataset.view === name));

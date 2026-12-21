@@ -108,6 +108,7 @@ p{font-size:1.15rem;line-height:1.5;max-width:30ch}
   <div class="tag" id="tag"></div>
   <div class="pol" id="pol"><div class="im" id="pim"></div><div class="cap" id="pcap"></div></div>
   <p style="opacity:.7;font-size:.95rem">tap the photo for the next one</p>
+  <div id="sorry-photo-access" hidden><button class="btn alt" id="sorry-google-login" type="button">Sign in to see our photos</button><p id="sorry-photo-status" role="status" style="font-size:.85rem"></p></div>
   <button class="btn hide" id="photosDone" data-next>One last thing</button>
 </section>
 
@@ -148,12 +149,12 @@ const DOLLS = [
 // Put your photos in a "photos" folder next to this file.
 // Keep apology-page photos in the shared assets folder.
 const PHOTOS = [
-  {src:"/assets/images/portrait-flower-hair.jpeg",cap:"You, my favourite person",tag:"For you"},
-  {src:"/assets/images/portrait-maroon-smile.jpeg",cap:"This smile fixes my whole day",tag:"For you"},
-  {src:"/assets/images/portrait-red-outfit.png",cap:"I’m lucky I know you",tag:"For you"},
-  {src:"/assets/images/couple-festive-hills.png",cap:"Us, happy",tag:"For us"},
-  {src:"/assets/images/couple-sunset-memory.png",cap:"I want more of these days",tag:"For us"},
-  {src:"/assets/images/couple-rainy-day.jpeg",cap:"Us, always",tag:"For us"}
+  {filename:"portrait-flower-hair.jpeg",cap:"You, my favourite person",tag:"For you"},
+  {filename:"portrait-maroon-smile.jpeg",cap:"This smile fixes my whole day",tag:"For you"},
+  {filename:"portrait-red-outfit.png",cap:"I’m lucky I know you",tag:"For you"},
+  {filename:"couple-festive-hills.png",cap:"Us, happy",tag:"For us"},
+  {filename:"couple-sunset-memory.png",cap:"I want more of these days",tag:"For us"},
+  {filename:"couple-rainy-day.jpeg",cap:"Us, always",tag:"For us"}
 ];
 /* ====================== */
 const $=s=>document.querySelector(s);
@@ -195,12 +196,11 @@ $("#pol").addEventListener("click",()=>showPhoto((pi+1)%PHOTOS.length));
 function showPhoto(i){
   pi=i;const p=PHOTOS[i],im=$("#pim");
   im.innerHTML="";
-  const img=new Image();img.alt=p.cap;
-  const n=encodeURI(p.src);
-  const tries=/^(\/|https?:)/.test(p.src)?[n]:["./"+n,"/"+n];
-  let t=0;
-  img.onerror=()=>{t++;if(t<tries.length)img.src=tries[t];else im.textContent="📷"};
-  img.src=tries[0];im.appendChild(img);
+  const source=window.sorryPrivatePhotoMap?.get(p.filename);
+  if(source){
+    const img=new Image();img.alt=p.cap;img.onerror=()=>im.textContent="📷";
+    img.src=source;im.appendChild(img);
+  }else im.textContent="💗";
   $("#pcap").textContent=p.cap;$("#tag").textContent=p.tag;
   const pol=$("#pol");
   pol.style.setProperty("--r",(i%2?-8:8)+"deg");pol.style.setProperty("--r2",(i%2?2:-2)+"deg");
@@ -237,6 +237,52 @@ function answer(t,p,burst){
 }
 $("#yes").addEventListener("click",()=>answer("Thank you, Pushpa 💗","I’ll make it up to you, starting with listening.",true));
 $("#talk").addEventListener("click",()=>answer("That’s okay 🤍","Take all the time you need. I’m here, and I’ll listen whenever you’re ready.",false));
+window.refreshSorryPhoto=()=>showPhoto(pi);
+window.sorryPhotoFilenames=PHOTOS.map(p=>p.filename);
+</script>
+<script type="module">
+import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js';
+import { getAuth, GoogleAuthProvider, onAuthStateChanged, signInWithPopup } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js';
+import { getFirestore, doc, getDocFromServer } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
+import { photoId, readPrivatePhoto } from '/assets/js/private-gallery.js?v=1';
+const app=initializeApp({
+  apiKey:"AIzaSyBmmjZPadQnPPrzsZEHcFQH1oAGzQ8TmDs",
+  authDomain:"love-express-9dc2d.firebaseapp.com",
+  projectId:"love-express-9dc2d",
+  storageBucket:"love-express-9dc2d.firebasestorage.app",
+  messagingSenderId:"301708979960",
+  appId:"1:301708979960:web:c22891f700cda18dd4950d"
+});
+const auth=getAuth(app),db=getFirestore(app),access=document.getElementById('sorry-photo-access'),
+button=document.getElementById('sorry-google-login'),status=document.getElementById('sorry-photo-status');
+let generation=0;
+button.addEventListener('click',async()=>{
+  button.disabled=true;
+  try {const provider=new GoogleAuthProvider();provider.setCustomParameters({prompt:'select_account'});await signInWithPopup(auth,provider);}
+  catch(error){status.textContent='Sign-in was not completed. Please try again.';}
+  finally{button.disabled=false;}
+});
+onAuthStateChanged(auth,async user=>{
+  const current=++generation;
+  window.sorryPrivatePhotoMap=new Map();window.refreshSorryPhoto?.();
+  access.hidden=false;button.hidden=false;
+  if(!user?.emailVerified){status.textContent='These memories are only available to approved accounts.';return;}
+  button.hidden=true;status.textContent='Loading our memories…';
+  try{
+    const photos=await Promise.all(window.sorryPhotoFilenames.map(async filename=>{
+      const record=await getDocFromServer(doc(db,'privateGallery',photoId(filename)));
+      if(!record.exists())throw Error('Photo unavailable');
+      const photo=await readPrivatePhoto(db,record);
+      return [filename,photo.image];
+    }));
+    if(current!==generation||auth.currentUser?.uid!==user.uid)return;
+    window.sorryPrivatePhotoMap=new Map(photos);window.refreshSorryPhoto?.();access.hidden=true;
+  }catch(error){
+    if(current!==generation)return;
+    button.hidden=false;
+    status.textContent=error.code==='permission-denied'?'Please choose an approved Google account.':'Photos could not be loaded. Please try again.';
+  }
+});
 </script>
 </body>
 </html>

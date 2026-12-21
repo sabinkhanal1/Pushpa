@@ -1252,6 +1252,7 @@ body.unlocked #proposal {
 .lx-note { margin-top: 14px; font-size: 14px; opacity: 0.75; }
 
 </style>
+<link rel="stylesheet" href="/assets/css/love-universe.css?v=1">
 </head>
 <body>
  
@@ -1385,10 +1386,20 @@ body.unlocked #proposal {
     <button class="yes-btn" id="yesBtn">Yes</button>
     <button class="no-btn" id="noBtn">No</button>
   </div>
-  <div id="result">&#10084; She said yes. &#10084;</div>
+  <p class="proposal-note">Your Yes/No taps and playful button dodges are saved for Sabin to see. You can choose either answer.</p>
+  <div id="proposal-status" class="proposal-status" role="status" aria-live="polite"></div>
+  <div id="result" hidden><button type="button" id="universe-reopen">Revisit our universe ✦</button></div>
 </section>
 
 <footer>made with too much heart by Sabin</footer>
+<dialog id="love-universe" aria-labelledby="universe-title">
+  <canvas id="universe-canvas" aria-hidden="true"></canvas>
+  <div class="sky-controls"><button type="button" class="sky-control" id="sky-close">← Back</button><div><button type="button" class="sky-control" id="sky-mute" aria-pressed="true">Sound on</button></div></div>
+  <div class="sky-content"><div class="sky-copy" id="sky-copy"><p class="sky-eyebrow" id="universe-eyebrow">A thousand stars</p><h2 id="universe-title">Close your eyes…</h2><p id="universe-subtitle">Some moments deserve a universe of their own.</p></div></div>
+  <div id="sky-twin" class="sky-twin"><div><strong>Sabin</strong><span id="sky-sabin-date">Birth star</span></div><div><strong>Pushpa</strong><span id="sky-pushpa-date">Birth star</span></div></div>
+  <div class="sky-bottom"><div class="sky-progress" aria-hidden="true"><span></span><span></span><span></span><span></span></div><button type="button" class="sky-next" id="sky-next">Enter the stars</button><p class="sky-record-status" id="sky-record-status" role="status"></p></div>
+</dialog>
+<script defer src="/assets/js/love-universe.js?v=1"></script>
 
 <audio
   id="romanticMusic"
@@ -1553,53 +1564,48 @@ const io = new IntersectionObserver(entries => {
 
 revealEls.forEach(el => io.observe(el));
 
-// proposal buttons
+// Proposal: retain the playful movement without making a real No impossible.
 const yesBtn = document.getElementById('yesBtn');
 const noBtn = document.getElementById('noBtn');
 const result = document.getElementById('result');
 const btnRow = document.querySelector('.btn-row');
 let dodges = 0;
+let noClicks = 0;
 
-function dodgeNo(){
-  dodges++;
-  yesBtn.classList.add('yes-grown');
-  const maxX = btnRow.clientWidth * 0.32;
-  const maxY = 24;
-  const x = (Math.random()*2-1) * maxX;
-  const y = (Math.random()*2-1) * maxY;
-  noBtn.style.transform = 'translate(' + x + 'px,' + y + 'px)';
-  if(dodges > 3){ noBtn.textContent = 'please?'; }
+function proposalActivity(action) {
+  window.dispatchEvent(new CustomEvent("proposal-activity", {detail:{action}}));
 }
-noBtn.addEventListener('mouseenter', dodgeNo);
-noBtn.addEventListener('click', (e) => { e.preventDefault(); dodgeNo(); });
-
-yesBtn.addEventListener('click', () => {
-  result.classList.add('show');
-  burstHearts();
+function playfulSizes() {
+  const scale = Math.min(1.24, 1 + .055 * (dodges + noClicks));
+  yesBtn.style.transform = "scale(" + scale + ")";
+  // Typography shrinks lightly; the No tap target always remains accessible.
+  noBtn.style.fontSize = Math.max(.83, 1.05 - .04 * (dodges + noClicks)) + "rem";
+}
+function dodgeNo(event) {
+  if (!event.isTrusted || event.pointerType === "touch" || dodges >= 2 ||
+      document.activeElement === noBtn || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  dodges++;
+  playfulSizes();
+  const maxX = Math.min(30, btnRow.clientWidth * .07);
+  const x = (Math.random()*2-1) * maxX;
+  noBtn.style.transform = 'translate(' + x + 'px, -7px)';
+  proposalActivity("no_dodge");
+  setTimeout(()=> { noBtn.style.transform = ""; }, 420);
+}
+noBtn.addEventListener('pointerenter', dodgeNo);
+noBtn.addEventListener('click', () => {
+  noClicks++;
+  playfulSizes();
+  proposalActivity("no");
+  document.getElementById("proposal-status").textContent = "Take your time. Your answer matters.";
 });
 
-function burstHearts(){
-  for(let i=0;i<24;i++){
-    const h = document.createElement('div');
-    h.textContent = '\u2764\uFE0F';
-    h.style.position = 'fixed';
-    h.style.left = '50%';
-    h.style.top = '60%';
-    h.style.fontSize = (1 + Math.random()*1.5) + 'rem';
-    h.style.zIndex = 50;
-    h.style.pointerEvents = 'none';
-    h.style.transition = 'transform 1.4s cubic-bezier(.2,.7,.3,1), opacity 1.4s ease';
-    document.body.appendChild(h);
-    const angle = Math.random()*Math.PI*2;
-    const dist = 120 + Math.random()*260;
-    requestAnimationFrame(() => {
-      h.style.transform = 'translate(' + Math.cos(angle)*dist + 'px,' + (Math.sin(angle)*dist - 200) + 'px) rotate(' + (Math.random()*360) + 'deg)';
-      h.style.opacity = '0';
-    });
-    setTimeout(() => h.remove(), 1500);
-  }
-}
-  
+yesBtn.addEventListener('click', () => {
+  proposalActivity("yes");
+  result.hidden = false;
+  window.openLoveUniverse?.();
+});
+
 /* LOVE EXPRESS — SURPRISE INTERACTION */
 const loveExpressBtn = document.getElementById('loveExpressBtn');
 const loveExpressReveal = document.getElementById('loveExpressReveal');
@@ -1652,7 +1658,7 @@ import {
   getAuth, GoogleAuthProvider, signInWithPopup, onAuthStateChanged, signOut
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 
-import { doc, getDocFromServer, getFirestore } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+import { doc, getDocFromServer, getFirestore, collection, addDoc, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
 const firebaseConfig = {
   apiKey: "AIzaSyBmmjZPadQnPPrzsZEHcFQH1oAGzQ8TmDs",
@@ -1743,7 +1749,42 @@ signOutButton.addEventListener("click", async () => {
   }
 });
 
+let proposalUserUid = null;
+let proposalPending = 0;
+let proposalFailed = false;
+function showProposalSave(text) {
+  document.getElementById("proposal-status").textContent = text;
+  document.getElementById("sky-record-status").textContent = text;
+}
+window.addEventListener("proposal-activity", async event => {
+  const action = event.detail?.action;
+  if (!["yes","no","no_dodge"].includes(action)) return;
+  const user = auth.currentUser;
+  if (!user?.emailVerified || user.uid !== proposalUserUid || !allowedEmails.has((user.email || "").toLowerCase())) {
+    showProposalSave("Sign in with an approved account to save your activity.");
+    return;
+  }
+  proposalPending++;
+  showProposalSave("Saving activity…");
+  try {
+    await addDoc(collection(db,"proposalEvents"), {
+      uid:user.uid,email:user.email,action,createdAt:serverTimestamp()
+    });
+  } catch(error) {
+    proposalFailed = true;
+    console.warn("Proposal activity was not saved:", error.code);
+  } finally {
+    proposalPending--;
+    if (!proposalPending) {
+      showProposalSave(proposalFailed ? "Some activity could not be saved." : "Activity saved.");
+      proposalFailed = false;
+    }
+  }
+});
+
 onAuthStateChanged(auth, async (user) => {
+  proposalUserUid = null;
+  window.loveUniverseConfig = null;
   if (!user) {
     gate.style.display = "flex";
     signOutButton.style.display = "none";
@@ -1778,6 +1819,15 @@ onAuthStateChanged(auth, async (user) => {
     return;
   }
 
+  proposalUserUid = user.uid;
+  // Birth dates are private settings, never hardcoded in the public Git repository.
+  // The experience still works generically if settings have not yet been saved.
+  getDocFromServer(doc(db, "proposalSettings", "constellations")).then(snapshot => {
+    if (auth.currentUser?.uid === user.uid && snapshot.exists()) {
+      window.loveUniverseConfig = snapshot.data();
+      window.dispatchEvent(new Event("universe-config-ready"));
+    }
+  }).catch(() => {});
   gate.style.display = "none";
   const displayName = user.email?.toLowerCase() === "skidingboom@gmail.com"
     ? "Pushpa Magar"
@@ -1795,4 +1845,3 @@ onAuthStateChanged(auth, async (user) => {
 </script>
 </body>
 </html>
-

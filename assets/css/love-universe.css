@@ -1,0 +1,33 @@
+/* A Thousand Stars — full-screen, date-inspired original celebration. */
+#proposal .proposal-note{font:12px/1.5 Quicksand,system-ui,sans-serif;max-width:380px;color:#764a50;margin:12px auto 0}
+#proposal .proposal-status{font:13px/1.5 Quicksand,system-ui,sans-serif;color:#765059;min-height:1.5em;margin-top:8px}
+#proposal #result{margin-top:12px;opacity:1;transform:none;font-size:1rem}
+#proposal #result[hidden],#love-universe[hidden]{display:none}
+#proposal #universe-reopen{font:600 14px/1.4 Quicksand,system-ui,sans-serif;border:1px solid #d093a2;background:#fff8f8;color:#8f384f;border-radius:20px;padding:10px 16px;cursor:pointer}
+#proposal .no-btn{min-width:76px;min-height:44px}
+#love-universe{position:fixed;inset:0;width:100%;max-width:none;height:100%;max-height:none;box-sizing:border-box;margin:0;padding:0;border:0;background:#050719;color:#fff4f3;overflow:hidden;font-family:Georgia,"Times New Roman",serif;z-index:10000}
+#love-universe:not([open]){display:none}
+#love-universe::backdrop{background:#040616}
+#universe-canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+#love-universe:before{content:"";position:absolute;inset:0;pointer-events:none;background:radial-gradient(ellipse at 18% 60%,#5f38b025,transparent 58%),radial-gradient(ellipse at 90% 30%,#477cc52a,transparent 55%);z-index:1}
+.sky-controls{position:absolute;top:max(14px,env(safe-area-inset-top));left:12px;right:12px;display:flex;justify-content:space-between;align-items:center;gap:8px;z-index:5;font:13px system-ui,sans-serif}
+.sky-controls>div{display:flex;gap:7px;align-items:center}
+.sky-control{color:#f3eaff;background:#1f2447b5;border:1px solid #a798d26d;border-radius:30px;font:inherit;padding:9px 13px;min-height:44px;backdrop-filter:blur(8px);cursor:pointer}
+.sky-control:focus-visible,.sky-next:focus-visible{outline:2px solid #f1cf8a;outline-offset:3px}
+.sky-content{position:absolute;z-index:3;inset:0;display:flex;flex-direction:column;justify-content:center;align-items:center;padding:80px 18px max(85px,calc(70px + env(safe-area-inset-bottom)));pointer-events:none;text-align:center}
+.sky-copy{max-width:600px;transition:opacity .6s ease,transform .6s ease;text-shadow:0 2px 25px #0a041d}
+.sky-copy.sky-changing{opacity:0;transform:translateY(12px)}
+.sky-eyebrow{font:500 clamp(10px,2.4vw,14px)/1.4 system-ui,sans-serif;letter-spacing:.25em;text-transform:uppercase;color:#e3c9fc;margin-bottom:12px}
+#universe-title{font:400 clamp(36px,8vw,82px)/1.05 Georgia,serif;color:#fff3d4;margin:0;letter-spacing:-.04em;text-shadow:0 0 30px #a088eb88}
+#universe-subtitle{font:400 clamp(15px,3.8vw,20px)/1.5 Georgia,serif;color:#ede4fb;margin:16px auto 0;max-width:490px}
+.sky-twin{position:absolute;left:8%;right:8%;display:grid;grid-template-columns:1fr 1fr;gap:18px;top:66%;font:13px/1.5 system-ui,sans-serif;color:#e1d4fa;z-index:3;pointer-events:none;opacity:0;transition:opacity 1s ease}
+.sky-twin strong{display:block;color:#ffefc1;font:400 clamp(18px,4.4vw,29px)/1.2 Georgia,serif}
+.sky-twin.show{opacity:1}
+.sky-copy.stars-stage{transform:translateY(-28vh)}
+.sky-copy.final-stage{transform:translateY(14vh)}
+.sky-bottom{position:absolute;bottom:max(15px,env(safe-area-inset-bottom));left:12px;right:12px;z-index:4;display:flex;flex-direction:column;align-items:center;gap:10px}
+.sky-progress{display:flex;gap:7px}.sky-progress span{width:24px;height:3px;border-radius:10px;background:#d8bfff45}.sky-progress span.lit{background:#f9d79c;box-shadow:0 0 8px #f7c77a}
+.sky-next{background:linear-gradient(130deg,#f6d89e,#d5ab73);color:#23162e;font:600 13px system-ui,sans-serif;border:0;border-radius:30px;padding:12px 23px;min-height:44px;box-shadow:0 0 25px #dca97938;cursor:pointer}
+.sky-record-status{font:11px/1.4 system-ui,sans-serif;color:#e8d9f9;text-align:center;min-height:14px}
+@media(max-height:500px){.sky-copy.stars-stage{transform:translateY(-23vh)}.sky-copy.final-stage{transform:translateY(15vh)}#universe-title{font-size:clamp(29px,6vw,48px)}#universe-subtitle{margin-top:8px}.sky-twin{top:63%}.sky-content{padding-top:55px;padding-bottom:60px}}
+@media(prefers-reduced-motion:reduce){.sky-copy,.sky-twin{transition:none}}

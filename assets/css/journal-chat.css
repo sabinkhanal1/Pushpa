@@ -1,0 +1,89 @@
+/* The Journal: original stationery-inspired theme, shared controls remain intact. */
+:root{--ink:#463323;--muted-ink:#78624a;--paper:#f8eedc;--paper-dark:#e6d3b1;--edge:#c4ad8b;--seal:#875332;--seal-dark:#633c25;--online:#326b38}
+body{background:radial-gradient(ellipse at 30% 0%,#eaddc4,#d6c0a0 73%);color:var(--ink);font-family:Georgia,"Times New Roman",serif}
+#login-box{background:#fff8e9;box-shadow:0 12px 40px #50331825;border:1px solid var(--edge);color:var(--ink)}
+#google-btn{background:var(--seal);color:#fff8e9;border-radius:10px;font-family:inherit}
+#login-error{color:#8e2c29}
+#chat-box{max-width:620px;background:var(--paper);border-color:#b9a182;box-shadow:0 12px 55px #4e322940;color:var(--ink);backdrop-filter:none}
+@media(min-width:660px){#chat-box{height:94dvh;border-radius:22px}}
+#chat-box header{padding:9px 13px max(9px,env(safe-area-inset-top));padding-top:max(12px,env(safe-area-inset-top));gap:8px;position:relative;z-index:5;flex-shrink:0;background:#f8eedc;border-bottom:1px solid #aa8e69}
+.journal-partner{display:flex;align-items:center;gap:8px;min-width:0;flex:1}
+.journal-back{color:var(--seal-dark);font:32px/1 Georgia,serif;text-decoration:none;padding:0 4px;flex-shrink:0}
+#partner-avatar{display:grid;place-items:center;position:relative;flex:0 0 42px;height:42px;border-radius:50%;border:1px solid #a48a65;background:#cdb48c;color:#5a3826;font-size:19px;overflow:hidden}
+#partner-avatar img{width:100%;height:100%;object-fit:cover;position:absolute;inset:0}
+#partner-avatar img[hidden]{display:none}
+.journal-name{min-width:0;flex:1}
+#chat-box header .title{font-size:clamp(15px,4.4vw,20px);font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:1.15}
+#chat-box header .tag{font:12px/1.35 system-ui,sans-serif;opacity:1;color:#78624a;display:flex;align-items:center;gap:4px;white-space:nowrap}
+#presence-dot{width:7px;height:7px;flex:none;border-radius:50%;background:#a28b6e}
+#presence-dot.online{background:var(--online);box-shadow:0 0 0 2px #b8d5a840}
+#partner-status{font-size:11px;overflow:hidden;text-overflow:ellipsis}
+#chat-box .sound-toggle{background:transparent;color:var(--seal);margin-left:0;padding:1px 3px}
+#chat-box .hdr-actions{display:flex;align-items:center;gap:3px;flex-shrink:0}
+#chat-box .hdr-call-btn{background:transparent;color:#654227;font-size:20px;line-height:1;border:0;width:38px;height:42px;border-radius:10px;padding:0}
+#chat-box .hdr-call-btn:hover,#chat-box .journal-menu summary:hover{background:#e8d7ba}
+.journal-menu{position:relative}
+.journal-menu summary{list-style:none;cursor:pointer;width:35px;height:42px;display:grid;place-items:center;border-radius:9px;font:25px/1 system-ui,sans-serif;color:var(--seal-dark)}
+.journal-menu summary::-webkit-details-marker{display:none}
+.journal-menu-panel{position:absolute;top:calc(100% + 6px);right:0;width:230px;padding:7px;background:#fff8e9;box-shadow:0 8px 26px #47311f35;border:1px solid var(--edge);border-radius:12px;display:grid;gap:3px}
+#chat-box .journal-menu-panel .hdr-call-btn,#chat-box .journal-menu-panel button,#chat-box .journal-menu-panel a{width:100%;height:auto;min-height:44px;text-align:left;background:transparent;color:var(--ink);font:14px/1.4 system-ui,sans-serif;padding:9px 11px;border:0;border-radius:8px;cursor:pointer;text-decoration:none}
+#chat-box .journal-menu-panel button:hover,#chat-box .journal-menu-panel a:hover{background:#efe2ca}
+#messages{position:relative;isolation:isolate;padding:15px 12px 23px;gap:12px;background:
+ radial-gradient(ellipse at 100% 100%,#c6a57942 0%,transparent 42%),
+ radial-gradient(circle at 20% 14%,#a3845a1c .7px,transparent 1.2px) 0 0/7px 9px,
+ radial-gradient(circle at 70% 40%,#ba946b29 .6px,transparent 1.1px) 0 0/11px 13px,
+ linear-gradient(113deg,#f8efdf,#f3e7d2 60%,#ebdcc2)}
+#messages:after{content:"";position:sticky;bottom:-23px;align-self:flex-end;height:0;width:0;z-index:-1;pointer-events:none}
+#load-older{border-color:var(--edge);background:#fff9e9;color:#654227}
+#messages::-webkit-scrollbar-thumb{background:#bd9d73}
+.day{font:11px/1.4 system-ui,sans-serif;color:var(--muted-ink);background:#e7d6b7b3;opacity:1}
+.msg{max-width:min(82%,440px);padding:10px 12px 6px;border-radius:5px 11px 11px 4px;box-shadow:1px 3px 8px #644b3024;line-height:1.45;font-size:16px;border:1px solid #c6ae8977;animation:journal-in .16s ease-out}
+@keyframes journal-in{from{opacity:.5;transform:translateY(4px)}to{opacity:1;transform:none}}
+.msg.mine{border-radius:11px 5px 4px 11px;background:linear-gradient(130deg,#f4e3c6,#e8d0ab);color:var(--ink)}
+.msg.theirs{background:linear-gradient(140deg,#fff8eb,#f5e9d5);color:var(--ink)}
+#chat-box .mine .msg-sender,#chat-box .theirs .msg-sender{font:600 10px/1.3 system-ui,sans-serif;letter-spacing:.015em;color:#846644;opacity:.85}
+.meta{color:#735c42;opacity:1;font-family:system-ui,sans-serif;font-size:10px}
+.tick.seen{color:#326c38}
+.msg .photo,.msg video{border-radius:7px}
+.msg audio{width:218px;max-width:100%;height:40px}
+#chat-box .msg.call-log{background:#e1cba5;color:#644227;border:1px solid #bca27b;border-radius:10px}
+#chat-box .msg.call-log .msg-sender,#chat-box .msg.call-log .call-main.missed{color:#87452e}
+#chat-box #typing{color:#735337}
+#chat-box .tdots i{background:#875332}
+#status{color:#785232;background:#f4e7d1;font:12px/1.4 system-ui,sans-serif}
+#chat-form,#rec-bar{background:#f9eedb;border-top:1px solid #bc9e74;padding:10px 11px max(11px,env(safe-area-inset-bottom));gap:7px}
+#msg-input{font-family:Georgia,serif;color:var(--ink);background:#fff8e9;border:1px solid #cbad85;border-radius:23px;padding:10px 11px;font-size:16px;box-shadow:inset 0 1px 5px #77502b0d}
+#msg-input::placeholder{font-style:italic;color:#8b7153}
+.round-btn{background:var(--seal);color:#fff8e8;width:43px;height:43px;font-family:system-ui,sans-serif;font-size:20px}
+.round-btn.ghost{color:var(--seal-dark);background:#ebd9bce3;border:1px solid #c5aa84}
+#media-toggle{font-size:16px;font-weight:400}
+#voice-options,#chat-media{background:#f1e0c3;color:var(--ink);border-color:var(--edge)}
+#voice-options button{background:#fff8e9;color:var(--seal-dark);border:1px solid var(--edge)}
+#voice-options button:first-child{background:var(--seal);color:white}
+#voice-options .upload-note{color:#78624a}
+#keyboard-gif-input,#gif-link{background:#fff8e9;color:var(--ink);border:1px solid var(--edge)}
+#chat-emojis button,#gif-form button,#action-emojis button{background:#fff6e3;color:var(--ink)}
+#message-actions{background:#fff4e0;color:var(--ink);box-shadow:0 -8px 30px #49311d30}
+#message-actions::backdrop{background:#4b331e65}
+#action-emojis button[aria-pressed=true]{background:#e4cda6}
+.reaction-badge{border-color:#c5aa83;background:#fff5e3;color:var(--ink)}
+#reply-action{background:var(--seal);color:white}
+#reply-preview,.reply-quote{background:#b18a5233;color:var(--ink)}
+.mine .reply-quote{background:#fff8e970}
+@media(max-width:470px){#chat-box{border:none;max-width:100%;height:100dvh}#chat-box header{padding-inline:7px;gap:4px}#partner-avatar{flex-basis:36px;height:36px}.journal-partner{gap:5px}.journal-back{font-size:27px;padding:0 2px}#chat-box .hdr-call-btn{width:32px;height:41px;font-size:18px}.journal-menu summary{width:26px}#chat-box .sound-toggle{display:none}#chat-form{padding-inline:7px;gap:6px}#chat-form .round-btn{width:38px;height:42px}.msg{max-width:85%}}
+@media(prefers-reduced-motion:reduce){.msg{animation:none}}
+.journal-voice{display:flex;align-items:center;gap:8px;width:min(236px,100%);min-width:0;padding:3px 1px}
+.journal-voice audio[hidden]{display:none}
+.journal-voice-play{flex:0 0 34px;width:34px;height:34px;display:grid;place-items:center;border:0;border-radius:50%;background:#875332;color:#fff4dc;font:15px/1 system-ui,sans-serif;cursor:pointer}
+.journal-wave{position:relative;display:flex;align-items:center;gap:2px;min-width:35px;flex:1;height:34px;color:#8e5e3b}
+.journal-wave i{display:block;width:3px;flex:1;max-width:4px;background:currentColor;border-radius:3px;opacity:.38}
+.journal-wave i.played{opacity:1}
+.journal-wave input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer;margin:0}
+.journal-wave:focus-within{outline:2px solid #875332;border-radius:4px}
+.journal-voice-time{font:11px/1.2 system-ui,sans-serif;color:#654227;white-space:nowrap;min-width:30px;text-align:right}
+/* Original, generated paper wallpaper; local texture above remains the fallback. */
+#messages{background-image:linear-gradient(180deg,#fff8eb20,#fff8eb12),url("/assets/images/journal-paper.webp"),linear-gradient(113deg,#f8efdf,#f3e7d2 60%,#ebdcc2);background-position:center,center bottom,center;background-repeat:no-repeat;background-size:cover,cover,cover;background-attachment:local,scroll,local}
+#chat-box .journal-video-btn{position:relative}
+#chat-box .journal-video-btn:before{content:"";position:absolute;left:8px;top:14px;width:13px;height:12px;border:1.6px solid currentColor;border-radius:3px}
+#chat-box .journal-video-btn:after{content:"";position:absolute;left:23px;top:15px;width:6px;height:10px;border:1.6px solid currentColor;border-left:0;border-radius:1px;transform:skewY(-13deg)}
+@media(max-width:470px){#chat-box .journal-video-btn:before{left:5px}#chat-box .journal-video-btn:after{left:20px}}

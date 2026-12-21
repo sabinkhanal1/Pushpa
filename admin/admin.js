@@ -2,7 +2,7 @@ import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.12.2/fireba
 import { getAuth, GoogleAuthProvider, onAuthStateChanged, signInWithPopup, signOut } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js';
 import {
   getFirestore, collection, doc, getDoc, getDocs, query, orderBy, limit, startAfter,
-  updateDoc, deleteDoc
+  updateDoc, deleteDoc, where, getCountFromServer, setDoc, serverTimestamp
 } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
 
 const firebaseConfig = {
@@ -73,6 +73,7 @@ el('google-sign-in').addEventListener('click', async () => {
 el('sign-out').addEventListener('click', () => signOut(auth));
 el('check-access').addEventListener('click', () => checkAccess());
 el('refresh').addEventListener('click', () => loadDashboard(true));
+el('refresh-proposal').addEventListener('click', () => loadProposalActivity());
 el('more-messages').addEventListener('click', () => loadMoreMessages());
 document.querySelectorAll('.tab').forEach((tab) => tab.addEventListener('click', () => switchView(tab.dataset.view)));
 document.querySelectorAll('[data-open-view]').forEach((button) => button.addEventListener('click', () => switchView(button.dataset.openView)));
@@ -100,9 +101,70 @@ async function checkAccess() {
   el('dashboard').hidden = false;
   await loadDashboard(true);
 }
+// Dedicated admin-only proposal event history. Counts are server aggregations
+// rather than totals derived from the truncated recent-history table.
+let proposalBusy = false;
+async function loadProposalActivity() {
+  if (proposalBusy || state.user?.email?.toLowerCase() !== ADMIN_EMAIL) return;
+  proposalBusy = true;
+  const uid=state.user.uid;
+  const body=el('proposal-body');
+  el('refresh-proposal').disabled=true;
+  el('proposal-error').textContent='Loading activity…';
+  try {
+    const source=collection(db,'proposalEvents');
+    const events=await getDocs(query(source,orderBy('createdAt','desc'),limit(100)));
+    if (state.user?.uid!==uid) return;
+    body.replaceChildren();
+    if (!events.docs.length) emptyRow(body,3,'No proposal events have been saved yet.');
+    for(const item of events.docs){
+      const event=item.data(), row=make('tr');
+      const name=event.email==='skidingboom@gmail.com'?'Pushpa Magar':event.email===ADMIN_EMAIL?'Sabin Khanal':'Test account';
+      const action=({yes:'Yes clicked',no:'No clicked',no_dodge:'Playful dodge'})[event.action]||'Unknown';
+      row.append(make('td','',name),make('td','',action),make('td','',dateText(event.createdAt)));
+      body.append(row);
+    }
+    const counts=await Promise.all(['yes','no','no_dodge'].map(action=>getCountFromServer(query(source,where('email','==','skidingboom@gmail.com'),where('action','==',action)))));
+    if (state.user?.uid!==uid) return;
+    ['proposal-yes','proposal-no','proposal-dodges'].forEach((id,i)=>el(id).textContent=String(counts[i].data().count));
+    el('proposal-error').textContent='';
+  } catch(error) {
+    if(state.user?.uid!==uid)return;
+    ['proposal-yes','proposal-no','proposal-dodges'].forEach(id=>el(id).textContent='—');
+    el('proposal-error').textContent=error?.code==='permission-denied'?'Publish the updated Firestore rules to enable proposal activity.':explain(error);
+  } finally {
+    proposalBusy=false;
+    el('refresh-proposal').disabled=false;
+  }
+}
+
+async function loadBirthdaySettings(){
+  try{
+    const snapshot=await getDoc(doc(db,'proposalSettings','constellations'));
+    if(!state.user||state.user.email?.toLowerCase()!==ADMIN_EMAIL)return;
+    const config=snapshot.exists()?snapshot.data():{};
+    el('sabin-birth-date').value=config.sabinDate||'';
+    el('pushpa-birth-date').value=config.pushpaDate||'';
+    el('birthday-settings-status').textContent='';
+  }catch{el('birthday-settings-status').textContent='Private settings unavailable until updated rules are published.';}
+}
+el('birthday-settings').addEventListener('submit',async event=>{
+  event.preventDefault();
+  if(state.user?.email?.toLowerCase()!==ADMIN_EMAIL)return;
+  const sabinDate=el('sabin-birth-date').value.trim(),pushpaDate=el('pushpa-birth-date').value.trim();
+  const valid=value=>/^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[0-2])$/.test(value);
+  if(!valid(sabinDate)||!valid(pushpaDate)){el('birthday-settings-status').textContent='Enter both valid BS dates as YYYY-MM-DD.';return;}
+  el('save-birthday-settings').disabled=true;
+  try{
+    await setDoc(doc(db,'proposalSettings','constellations'),{sabinDate,pushpaDate,updatedAt:serverTimestamp()});
+    el('birthday-settings-status').textContent='Private dates saved. Reload the main website to use them.';
+  }catch(error){el('birthday-settings-status').textContent=explain(error);}
+  finally{el('save-birthday-settings').disabled=false;}
+});
 function switchView(name) {
   document.querySelectorAll('.tab').forEach((tab) => tab.classList.toggle('active', tab.dataset.view === name));
   document.querySelectorAll('.view').forEach((view) => { view.hidden = view.id !== 'view-' + name; });
+  if (name === 'proposal') { void loadProposalActivity(); void loadBirthdaySettings(); }
 }
 async function loadDashboard(reset) {
   if (state.busy) return;
@@ -139,6 +201,7 @@ async function loadDashboard(reset) {
     state.games = gamesSnap.docs.map((item) => ({ id: item.id, ...item.data() }));
     state.locations = locationsSnap.docs.map((item) => ({ uid: item.id, ...item.data() }));
     renderAll();
+    if (!el('view-proposal').hidden) void loadProposalActivity();
   } catch (error) {
     showNotice(explain(error));
   } finally {

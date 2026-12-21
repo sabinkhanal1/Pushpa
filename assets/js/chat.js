@@ -4,7 +4,7 @@ import {
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import {
   getFirestore, collection, doc, addDoc, setDoc, updateDoc, query, orderBy, limitToLast,
-  onSnapshot, serverTimestamp, runTransaction, FieldPath
+  onSnapshot, serverTimestamp, runTransaction, FieldPath, deleteDoc
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
 const firebaseConfig = {
@@ -297,7 +297,120 @@ function resetChatView() {
   lastDocs = [];
 }
 
+// ---------- Journal partner presence ----------
+// Server-timestamp heartbeats expire rather than displaying a fabricated online status.
+const PRESENCE_INTERVAL = 30000;
+const PRESENCE_EXPIRY = 90000;
+let presenceUser = null;
+let presenceUnsub = null;
+let presenceInterval = null;
+let presenceClock = null;
+let presenceRows = [];
+let presenceReady = false;
+let presenceWriteBlocked = false;
+let presenceWriting = false;
+let presenceSharing = true;
+let presenceRevision = 0;
+
+function userRole(user) {
+  const email = (user?.email || "").toLowerCase();
+  return email === partnerEmail ? "pushpa" : email === "sabinkhanal809@gmail.com" ? "sabin" : "test";
+}
+function validAvatar(value) {
+  try {
+    const url = new URL(value);
+    return url.protocol === "https:" && /(^|\.)googleusercontent\.com$/i.test(url.hostname) && value.length <= 500 ? url.href : "";
+  } catch { return ""; }
+}
+function refreshPresenceToggle() {
+  const button = document.getElementById("presence-toggle");
+  if (button) {
+    button.textContent = presenceSharing ? "Hide my online status" : "Share my online status";
+    button.setAttribute("aria-pressed", String(presenceSharing));
+  }
+}
+function refreshPresenceHeader() {
+  if (!presenceUser) return;
+  const targetRole = userRole(presenceUser) === "pushpa" ? "sabin" : "pushpa";
+  const name = targetRole === "pushpa" ? "Pushpa Magar" : "Sabin Khanal";
+  document.getElementById("partner-name").textContent = name;
+  const avatar = document.getElementById("partner-avatar");
+  avatar.querySelector("span").textContent = name[0];
+  const img = avatar.querySelector("img");
+  const other = presenceRows.find(row => row.role === targetRole);
+  const photo = validAvatar(other?.photoURL || "");
+  if (!photo) { img.hidden = true; img.removeAttribute("src"); }
+  else if (img.getAttribute("src") !== photo) { img.src = photo; img.hidden = false; }
+  const timestamp = other?.lastActive?.toMillis?.() || 0;
+  const age = Date.now() - timestamp;
+  const online = presenceReady && navigator.onLine && age >= -30000 && age < PRESENCE_EXPIRY;
+  document.getElementById("partner-status").textContent = online ? "Online" : presenceReady && navigator.onLine ? "Offline" : "Status unavailable";
+  document.getElementById("presence-dot").classList.toggle("online", online);
+}
+async function sendPresenceHeartbeat() {
+  const user = presenceUser;
+  const revision = presenceRevision;
+  if (!user || !presenceSharing || presenceWriteBlocked || presenceWriting || document.hidden || !navigator.onLine || auth.currentUser?.uid !== user.uid) return;
+  presenceWriting = true;
+  try {
+    await setDoc(doc(db, "chatPresence", user.uid), {
+      uid: user.uid, role: userRole(user), photoURL: validAvatar(user.photoURL || ""),
+      lastActive: serverTimestamp()
+    });
+  } catch (error) {
+    if (presenceRevision === revision && error.code === "permission-denied") presenceWriteBlocked = true;
+  } finally { if (presenceRevision === revision) presenceWriting = false; }
+}
+function startPresence(user) {
+  presenceUser = user;
+  presenceWriteBlocked = false;
+  presenceWriting = false;
+  presenceReady = false;
+  presenceSharing = true;
+  try { presenceSharing = localStorage.getItem("lx-presence-" + user.uid) !== "off"; } catch {}
+  refreshPresenceToggle();
+  refreshPresenceHeader();
+  document.getElementById("partner-avatar").querySelector("img").onerror = function(){ this.hidden = true; };
+  presenceUnsub = onSnapshot(collection(db, "chatPresence"), { includeMetadataChanges: true }, snapshot => {
+    if (presenceUser?.uid !== user.uid) return;
+    presenceReady = !snapshot.metadata.fromCache;
+    presenceRows = snapshot.docs.map(item=>item.data());
+    refreshPresenceHeader();
+  }, () => { presenceReady = false; refreshPresenceHeader(); });
+  if (presenceSharing) void sendPresenceHeartbeat();
+  else deleteDoc(doc(db, "chatPresence", user.uid)).catch(()=>{});
+  presenceInterval = setInterval(sendPresenceHeartbeat, PRESENCE_INTERVAL);
+  presenceClock = setInterval(refreshPresenceHeader, 5000);
+}
+function stopPresence() {
+  presenceRevision++;
+  presenceUnsub?.(); presenceUnsub = null;
+  clearInterval(presenceInterval); clearInterval(presenceClock);
+  presenceRows = []; presenceReady = false; presenceUser = null;
+  presenceWriting = false;
+}
+document.addEventListener("visibilitychange", () => { if (!document.hidden) void sendPresenceHeartbeat(); });
+window.addEventListener("online", () => { refreshPresenceHeader(); void sendPresenceHeartbeat(); });
+window.addEventListener("offline", refreshPresenceHeader);
+document.addEventListener("journal-menu-ready", refreshPresenceToggle);
+document.addEventListener("click", async event => {
+  if (!event.target.closest("#presence-toggle") || !presenceUser) return;
+  const user = presenceUser;
+  presenceSharing = !presenceSharing;
+  try { localStorage.setItem("lx-presence-" + user.uid, presenceSharing ? "on" : "off"); } catch {}
+  refreshPresenceToggle();
+  if (presenceSharing) {
+    presenceWriteBlocked = false;
+    void sendPresenceHeartbeat();
+    setStatus("Online sharing enabled while this chat is visible.", 4000);
+  } else {
+    try { await deleteDoc(doc(db, "chatPresence", user.uid)); setStatus("Your online status is hidden on this device.", 4500); }
+    catch { setStatus("Online sharing disabled on this device; status will expire shortly.", 5000); }
+  }
+});
+
 onAuthStateChanged(auth, (user) => {
+  stopPresence();
   currentUser = user;
   if (!user) {
     profileSavedForUid = null;
@@ -318,6 +431,7 @@ onAuthStateChanged(auth, (user) => {
   listenForMessages(user);
   listenForPublicProfiles(user);
   listenTyping(user);
+  startPresence(user);
 });
 
 // ---------- Free-plan profile tracking ----------
@@ -592,12 +706,13 @@ function buildBubble(m, isMine, myUid, messageRef) {
   } else if (type === "audio" && typeof m.audio === "string" && m.audio.startsWith("data:audio/")) {
     bubble.classList.add("audio");
     const audio = document.createElement("audio");
-    audio.controls = true;
+    audio.controls = false;
+    audio.hidden = true;
     audio.preload = "metadata";
     audio.src = m.audio;
     audio.setAttribute("aria-label", "Voice message");
     attachMediaPlayback(audio);
-    bubble.appendChild(audio);
+    bubble.appendChild(buildJournalVoice(audio));
   } else {
     const text = document.createElement("div");
     text.textContent = m.text || "";
@@ -749,7 +864,7 @@ function attachLongPress(bubble, openActions) {
   bubble.addEventListener("pointerdown", (event) => {
     suppressClick = false;
     if (!event.isPrimary || event.button !== 0 ||
-        event.target.closest("button, audio, video, a")) return;
+        event.target.closest("button, input, audio, video, a")) return;
     start = { x: event.clientX, y: event.clientY };
     timer = setTimeout(() => {
       suppressClick = true;
@@ -763,7 +878,7 @@ function attachLongPress(bubble, openActions) {
     bubble.addEventListener(type, cancel);
   }
   bubble.addEventListener("contextmenu", (event) => {
-    if (event.target.closest("button, audio, video, a")) return;
+    if (event.target.closest("button, input, audio, video, a")) return;
     event.preventDefault();
     cancel();
     suppressClick = true;
@@ -877,11 +992,63 @@ function attachMediaPlayback(player) {
     if (!next) return;
     // Do not override another player if the user started it at the same time.
     if (Array.from(messagesDiv.querySelectorAll("audio, video")).some((other) => other !== player && !other.paused)) return;
-    next.currentTime = 0;
+    try { next.currentTime = 0; } catch {}
     next.play().catch(() => {
       if (next.isConnected && currentUser) setStatus("Tap the next voice message to continue playback.", 4500);
     });
   });
+}
+
+// Accessible custom voice-note controls; the real audio element remains in the
+// DOM for one-at-a-time playback and the existing next-message queue.
+function buildJournalVoice(audio) {
+  const box = document.createElement("div");
+  box.className = "journal-voice";
+  const play = document.createElement("button");
+  play.type = "button";
+  play.className = "journal-voice-play";
+  const wave = document.createElement("div");
+  wave.className = "journal-wave";
+  const heights = [9,16,11,23,17,29,12,24,17,9,21,30,13,23,16,9,22,28,12,17,10,19,14,8];
+  const bars = heights.map(h => {
+    const bar = document.createElement("i");
+    bar.style.height = h + "px";
+    wave.appendChild(bar);
+    return bar;
+  });
+  const seek = document.createElement("input");
+  seek.type = "range"; seek.min = "0"; seek.max = "1000"; seek.value = "0"; seek.step = "1";
+  seek.setAttribute("aria-label", "Voice message position");
+  wave.appendChild(seek);
+  const time = document.createElement("span");
+  time.className = "journal-voice-time";
+  function displayTime(sec) {
+    return Number.isFinite(sec) ? formatSecs(Math.floor(sec)) : "0:00";
+  }
+  function update() {
+    const valid = Number.isFinite(audio.duration) && audio.duration > 0;
+    const percent = valid ? Math.min(1, audio.currentTime / audio.duration) : 0;
+    play.textContent = audio.paused ? "▶" : "Ⅱ";
+    play.setAttribute("aria-label", audio.paused ? "Play voice message" : "Pause voice message");
+    seek.disabled = !valid;
+    seek.value = String(Math.round(percent * 1000));
+    seek.setAttribute("aria-valuetext", displayTime(audio.currentTime) + " of " + displayTime(audio.duration));
+    bars.forEach((bar,i) => bar.classList.toggle("played", i < percent * bars.length));
+    time.textContent = displayTime(audio.paused && !audio.currentTime ? audio.duration : audio.currentTime);
+  }
+  play.addEventListener("click", () => {
+    if (!audio.paused) { audio.pause(); return; }
+    if (audio.ended) audio.currentTime = 0;
+    audio.play().catch(() => setStatus("This voice message could not play on this browser.", 5000));
+  });
+  seek.addEventListener("input", () => {
+    if (Number.isFinite(audio.duration)) audio.currentTime = Number(seek.value) / 1000 * audio.duration;
+  });
+  for (const event of ["loadedmetadata","durationchange","play","pause","timeupdate","ended","seeked"]) audio.addEventListener(event, update);
+  audio.addEventListener("error", () => { play.disabled = true; play.title = "Audio unavailable"; });
+  box.append(audio,play,wave,time);
+  update();
+  return box;
 }
 
 function messageExcerpt(message) {

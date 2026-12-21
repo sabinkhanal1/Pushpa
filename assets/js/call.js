@@ -218,26 +218,52 @@ if (header && logoutBtn) {
 
   const ludoBtn = document.createElement("button");
   ludoBtn.className = "hdr-call-btn";
-  ludoBtn.textContent = "🎲";
+  ludoBtn.textContent = "🎲 Play Ludo";
   ludoBtn.title = "Invite to play Ludo";
 
   const mapBtn = document.createElement("button");
   mapBtn.className = "hdr-call-btn";
-  mapBtn.textContent = "📍";
+  mapBtn.textContent = "📍 Share or view location";
   mapBtn.title = "Share or view location";
 
   audioCallBtn = document.createElement("button");
   audioCallBtn.className = "hdr-call-btn";
-  audioCallBtn.textContent = "📞";
+  audioCallBtn.textContent = "☎";
+  audioCallBtn.setAttribute("aria-label", "Voice call");
   audioCallBtn.title = "Voice call";
 
   videoCallBtn = document.createElement("button");
-  videoCallBtn.className = "hdr-call-btn";
-  videoCallBtn.textContent = "🎥";
+  videoCallBtn.className = "hdr-call-btn journal-video-btn";
+  videoCallBtn.textContent = "";
+  videoCallBtn.setAttribute("aria-label", "Video call");
   videoCallBtn.title = "Video call";
 
-  header.insertBefore(actions, logoutBtn);
-  actions.append(mapBtn, ludoBtn, audioCallBtn, videoCallBtn, logoutBtn);
+  const more = document.createElement("details");
+  more.className = "journal-menu";
+  const summary = document.createElement("summary");
+  summary.textContent = "⋯";
+  summary.setAttribute("aria-label", "Chat options");
+  const panel = document.createElement("div");
+  panel.className = "journal-menu-panel";
+  const presence = document.createElement("button");
+  presence.type = "button";
+  presence.id = "presence-toggle";
+  presence.textContent = "Online status settings";
+  const sound = document.createElement("button");
+  sound.type = "button";
+  sound.textContent = "Toggle message sounds";
+  sound.addEventListener("click", () => document.querySelector(".sound-toggle")?.click());
+  panel.append(mapBtn, ludoBtn, presence, sound, logoutBtn);
+  more.append(summary, panel);
+  header.append(actions);
+  actions.append(audioCallBtn, videoCallBtn, more);
+  document.dispatchEvent(new Event("journal-menu-ready"));
+  panel.addEventListener("click", (event) => {
+    if (event.target.closest("button")) more.open = false;
+  });
+  document.addEventListener("click", (event) => {
+    if (more.open && !more.contains(event.target)) more.open = false;
+  });
 
   mapBtn.addEventListener("click", () => { location.href = "location.html"; });
   ludoBtn.addEventListener("click", inviteToLudo);

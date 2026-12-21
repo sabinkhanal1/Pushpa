@@ -14,27 +14,11 @@
       display: flex;
       justify-content: center;
       align-items: center;
-      background: linear-gradient(135deg, #1b0a14, #4a0e2e, #a61e4d, #4a0e2e);
-      background-size: 300% 300%;
-      animation: bgmove 14s ease infinite;
+      background: radial-gradient(ellipse at 15% 15%, #193c52 0, transparent 48%),
+                  radial-gradient(ellipse at 95% 95%, #15534e 0, transparent 48%),
+                  #101c2c;
       overflow: hidden;
-      color: #fff;
-    }
-    @keyframes bgmove {
-      0% { background-position: 0% 50%; }
-      50% { background-position: 100% 50%; }
-      100% { background-position: 0% 50%; }
-    }
-
-    .heart {
-      position: fixed;
-      bottom: -40px;
-      opacity: 0.35;
-      animation: floatup linear infinite;
-      pointer-events: none;
-    }
-    @keyframes floatup {
-      to { transform: translateY(-115vh) rotate(25deg); opacity: 0; }
+      color: #f0f7fa;
     }
 
     /* login screen */
@@ -53,7 +37,7 @@
     #login-box p.sub { opacity: 0.8; margin-bottom: 24px; font-size: 14px; }
     #google-btn {
       background: #fff;
-      color: #a61e4d;
+      color: #147467;
       border: none;
       padding: 12px 24px;
       border-radius: 30px;
@@ -61,18 +45,19 @@
       font-weight: 600;
       cursor: pointer;
     }
-    #login-error { color: #ffc9d9; margin-top: 14px; font-size: 14px; min-height: 18px; }
+    #login-error { color: #ffd1c2; margin-top: 14px; font-size: 14px; min-height: 18px; }
     #login-box .privacy-note { margin: 15px auto 0; max-width: 330px; font-size: 11px; line-height: 1.5; opacity: .76; }
 
     /* chat card */
     #chat-box {
       width: 100%;
-      max-width: 520px;
+      max-width: 680px;
       height: 100vh;
       height: 100dvh;
       display: flex;
       flex-direction: column;
-      background: rgba(255, 255, 255, 0.09);
+      background: #122638;
+      box-shadow: 0 24px 80px #06141c80;
       backdrop-filter: blur(16px);
       -webkit-backdrop-filter: blur(16px);
       border: 1px solid rgba(255, 255, 255, 0.18);
@@ -108,7 +93,9 @@
       padding: 16px 14px;
       display: flex;
       flex-direction: column;
-      gap: 6px;
+      gap: 8px;
+      min-height: 0;
+      background: radial-gradient(circle, #91b9c318 1px, transparent 1px) 0 0 / 22px 22px, linear-gradient(155deg, #142d3e, #162b39 50%, #143937);
     }
     #load-older {
       align-self: center; margin: 4px auto 10px; padding: 8px 14px; border-radius: 999px;
@@ -141,13 +128,13 @@
 
     .mine {
       align-self: flex-end;
-      background: linear-gradient(135deg, #ff4d8d, #c2185b);
+      background: linear-gradient(135deg, #117e77, #14645e);
       border-bottom-right-radius: 5px;
     }
     .theirs {
       align-self: flex-start;
-      background: rgba(255, 255, 255, 0.92);
-      color: #3a1020;
+      background: #e6f1f3;
+      color: #163342;
       border-bottom-left-radius: 5px;
     }
 
@@ -161,6 +148,7 @@
       border-radius: 14px;
       cursor: zoom-in;
     }
+    .msg video { display: block; width: min(320px, 100%); max-height: 320px; border-radius: 14px; background: #0a1620; }
     .msg audio { display: block; width: 230px; max-width: 100%; height: 40px; }
     .msg.audio { padding: 8px 8px 6px; }
 
@@ -174,14 +162,14 @@
       opacity: 0.85;
     }
     .tick { font-size: 12px; letter-spacing: -2px; }
-    .tick.seen { color: #ffe066; font-weight: bold; }
+    .tick.seen { color: #b7f5e5; font-weight: bold; }
 
     #status {
       text-align: center;
       font-size: 13px;
       padding: 4px 10px;
       min-height: 22px;
-      color: #ffe3ec;
+      color: #d0e7e9;
     }
 
     #chat-form {
@@ -212,10 +200,32 @@
       cursor: pointer;
       font-size: 20px;
       color: #fff;
-      background: linear-gradient(135deg, #ff4d8d, #c2185b);
+      background: linear-gradient(135deg, #117e77, #14645e);
     }
     .round-btn.ghost { background: rgba(255, 255, 255, 0.18); }
-    .round-btn[hidden] { display: none; }
+    .round-btn[hidden], #voice-options[hidden] { display: none; }
+    .round-btn:disabled, #voice-options button:disabled { opacity: .5; cursor: wait; }
+    #voice-options {
+      display: flex; gap: 8px; flex-wrap: wrap; align-items: center;
+      padding: 10px 14px; background: #0c202e;
+      border-top: 1px solid #ffffff20;
+    }
+    #voice-options button {
+      background: #214456; color: #f1f8f9; border: 1px solid #ffffff22;
+      border-radius: 12px; padding: 10px 13px; font: inherit; cursor: pointer;
+    }
+    #voice-options button:first-child { background: #14645e; }
+    #voice-options .upload-note { width: 100%; color: #b7d5da; font-size: 12px; }
+    #chat-form { padding-bottom: max(12px, env(safe-area-inset-bottom)); }
+    #status:empty { min-height: 0; padding: 0; }
+    #media-toggle { font-size: 13px; font-weight: 700; }
+    #msg-input::placeholder { color: #54717e; }
+    @media (max-width: 470px) {
+      #chat-form { gap: 6px; padding-inline: 8px; }
+      #chat-form .round-btn { width: 38px; height: 38px; }
+      #msg-input { padding: 10px 11px; }
+    }
+    @media (prefers-reduced-motion: reduce) { .msg { animation: none; } }
 
     /* recording bar */
     #rec-bar {
@@ -262,7 +272,7 @@
       #chat-box .hdr-call-btn { width: 30px; height: 34px; padding: 0; }
       #chat-box #logout-btn { padding: 6px 7px; font-size: 11px; }
     }
-    #chat-media { padding: 10px 12px; background: rgba(32, 7, 30, .65); }
+    #chat-media { padding: 10px 12px; background: rgba(12, 32, 45, .90); }
     #chat-emojis, #action-emojis, .media-actions, #gif-form { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
     #gif-form { margin: 8px 0; }
     #gif-link, #msg-input { min-width: 0; }
@@ -288,7 +298,7 @@
       cursor: pointer;
     }
     .msg .meta { flex-wrap: wrap; }
-    #action-emojis button[aria-pressed="true"] { background: #ffd2e4; }
+    #action-emojis button[aria-pressed="true"] { background: #c6eadc; }
     .reaction-history { font-size: .75rem; }
     .reaction-history summary { cursor: pointer; }
     .reaction-history ul { margin: 4px 0; padding-inline-start: 18px; max-height: 120px; overflow: auto; }
@@ -300,9 +310,9 @@
       bottom: 0;
       inset-inline-end: 8px;
       transform: translateY(58%);
-      border: 1px solid #f4cadb;
+      border: 1px solid #b9dbe0;
       border-radius: 999px;
-      background: #fff7fb;
+      background: #f1f8f9;
       font-size: .82rem;
       padding: 2px 6px;
       cursor: pointer;
@@ -322,18 +332,18 @@
       inset: auto 0 0;
       margin: 0 auto;
       box-sizing: border-box;
-      width: min(100%, 520px);
+      width: min(100%, 680px);
       max-width: 100%;
       max-height: 80dvh;
       padding: 0;
       border: 0;
       border-radius: 24px 24px 0 0;
-      background: #fff7fb;
-      color: #431529;
-      box-shadow: 0 -12px 40px #2b0b2533;
+      background: #f1f8f9;
+      color: #193847;
+      box-shadow: 0 -12px 40px #0e293a33;
     }
     #message-actions[open] { animation: actions-slide-in 180ms ease-out; }
-    #message-actions::backdrop { background: #210f245c; }
+    #message-actions::backdrop { background: #081b2c7d; }
     @keyframes actions-slide-in { from { transform: translateY(100%); } to { transform: translateY(0); } }
     @media (prefers-reduced-motion: reduce) { #message-actions[open] { animation: none; } }
     .action-content { padding: 16px 16px calc(16px + env(safe-area-inset-bottom)); }
@@ -345,7 +355,7 @@
       min-width: 39px;
       min-height: 42px;
       font-size: 1.25rem;
-      background: #f9e9f1;
+      background: #e0edf0;
     }
     #reply-action, #close-actions, #cancel-reply {
       border: 0;
@@ -353,7 +363,7 @@
       padding: 7px 10px;
       cursor: pointer;
     }
-    #reply-action { background: #ac2059; color: white; margin-top: 8px; }
+    #reply-action { background: #14645e; color: white; margin-top: 8px; }
     #active-reactions, #action-history { margin-top: 12px; }
     #active-reactions h3 { margin: 0 0 4px; font-size: .85rem; }
     #active-reactions ul { list-style: none; margin: 0; padding: 0; }
@@ -364,7 +374,7 @@
       border-inline-start: 3px solid currentColor;
       border-radius: 8px;
       padding: 5px 8px;
-      background: #7a23431a;
+      background: #2367801a;
       color: inherit;
       text-align: start;
     }
@@ -378,7 +388,7 @@
       text-overflow: ellipsis;
       white-space: nowrap;
     }
-    #reply-preview { display: flex; align-items: center; gap: 8px; margin: 4px 12px; background: #32072166; }
+    #reply-preview { display: flex; align-items: center; gap: 8px; margin: 4px 12px; background: #123b4f99; }
     #reply-preview > div { flex: 1; min-width: 0; }
   </style>
 </head>
@@ -402,7 +412,7 @@
     </header>
 
     <div id="messages"></div>
-    <div id="status"></div>
+    <div id="status" role="status" aria-live="polite"></div>
 
     <section id="chat-media" aria-label="Emoji and GIFs" hidden>
       <div id="chat-emojis" aria-label="Pick an emoji"></div>
@@ -424,12 +434,19 @@
       <button id="cancel-reply" type="button" aria-label="Cancel reply">✕</button>
     </div>
 
+    <section id="voice-options" aria-label="Voice messages" hidden>
+      <button id="record-voice" type="button">🎙 Record voice</button>
+      <button id="upload-audio" type="button">♫ Upload audio</button>
+      <input id="audio-input" type="file" accept="audio/*,.mp3,.m4a,.aac,.wav,.ogg,.opus,.flac,.webm" multiple hidden>
+      <p class="upload-note">Choose one or more audio files (up to 650 KB each).</p>
+    </section>
+
     <form id="chat-form">
-      <button id="photo-btn" class="round-btn ghost" type="button" aria-label="Send photo or GIF file">📷</button>
-      <input id="photo-input" type="file" accept="image/*" hidden>
+      <button id="photo-btn" class="round-btn ghost" type="button" aria-label="Send photos or videos" title="Photos & videos">📷</button>
+      <input id="photo-input" type="file" accept="image/*,video/*,.mp4,.mov,.webm" multiple hidden>
       <button id="media-toggle" class="round-btn ghost" type="button" aria-label="Emoji and GIFs" aria-controls="chat-media" aria-expanded="false">GIF</button>
-      <input id="msg-input" placeholder="Click Here To Write..." autocomplete="off" maxlength="1000">
-      <button id="mic-btn" class="round-btn" type="button" aria-label="Record voice message">🎤</button>
+      <input id="msg-input" placeholder="Write a message…" autocomplete="off" maxlength="1000">
+      <button id="mic-btn" class="round-btn" type="button" aria-label="Record or upload voice message" title="Voice messages" aria-controls="voice-options" aria-expanded="false">🎤</button>
       <button id="send-btn" class="round-btn" type="submit" hidden aria-label="Send">➤</button>
     </form>
 
@@ -461,24 +478,8 @@
 
   <div id="lightbox" hidden><img alt="Photo"></div>
 
-  <script>
-    // floating hearts in the background
-    for (let i = 0; i < 14; i++) {
-      const h = document.createElement("div");
-      h.className = "heart";
-      h.textContent = ["❤", "💖", "💕"][i % 3];
-      h.style.left = Math.random() * 100 + "vw";
-      h.style.fontSize = 14 + Math.random() * 26 + "px";
-      h.style.animationDuration = 9 + Math.random() * 12 + "s";
-      h.style.animationDelay = Math.random() * 10 + "s";
-      document.body.appendChild(h);
-    }
-  </script>
-
-    <script type="module" src="/assets/js/chat.js?v=26"></script>
+  <script type="module" src="/assets/js/chat.js?v=27"></script>
   <script type="module" src="/assets/js/call.js?v=19"></script>
-  <script type="module" src="/assets/js/chat-notifications.js?v=2"></script>
-</body>
-</html>
+  <script type="module" src="/assets/js/chat-notifications.js?v=3"></script>
 </body>
 </html>

@@ -65,9 +65,9 @@ extraStyle.textContent = `
     display: block; margin-bottom: 2px; font-size: 11px; line-height: 1.2;
     font-weight: 700; opacity: .78; letter-spacing: .01em;
   }
-  .mine .msg-sender { color: #ffe3ec; opacity: .95; }
-  .theirs .msg-sender { color: #a61e4d; }
-  .msg.call-log .msg-sender { margin-bottom: 4px; color: #ffd6e2; opacity: .95; }
+  .mine .msg-sender { color: #d1ebed; opacity: .95; }
+  .theirs .msg-sender { color: #13695d; }
+  .msg.call-log .msg-sender { margin-bottom: 4px; color: #c5e0e5; opacity: .95; }
   .msg.call-log .call-main { font-size: 14.5px; font-weight: 600; }
   .msg.call-log .call-main.missed { color: #ffb4c0; }
   .msg.call-log .call-sub { font-size: 12.5px; opacity: 0.85; margin-top: 2px; }
@@ -75,12 +75,12 @@ extraStyle.textContent = `
 
   #typing {
     display: flex; align-items: center; gap: 8px;
-    padding: 2px 18px 6px; font-size: 13px; color: #ffe3ec;
+    padding: 2px 18px 6px; font-size: 13px; color: #d1ebed;
   }
   #typing[hidden] { display: none; }
   .tdots i {
     display: inline-block; width: 6px; height: 6px; border-radius: 50%;
-    background: #ffe3ec; margin-right: 3px; animation: tdot 1.2s infinite;
+    background: #d1ebed; margin-right: 3px; animation: tdot 1.2s infinite;
   }
   .tdots i:nth-child(2) { animation-delay: 0.2s; }
   .tdots i:nth-child(3) { animation-delay: 0.4s; }
@@ -107,6 +107,10 @@ const sendBtn = document.getElementById("send-btn");
 const micBtn = document.getElementById("mic-btn");
 const photoBtn = document.getElementById("photo-btn");
 const photoInput = document.getElementById("photo-input");
+const voiceOptions = document.getElementById("voice-options");
+const audioInput = document.getElementById("audio-input");
+const uploadAudioBtn = document.getElementById("upload-audio");
+const recordVoiceBtn = document.getElementById("record-voice");
 const recBar = document.getElementById("rec-bar");
 const recTime = document.getElementById("rec-time");
 const lightbox = document.getElementById("lightbox");
@@ -278,6 +282,8 @@ function resetChatView() {
   actionSheet.close();
   actionTarget = null;
   setReplyTarget(null);
+  messagesDiv.querySelectorAll("audio, video").forEach((player) => player.pause());
+  setVoiceOptions(false);
   messagesDiv.replaceChildren(olderButton);
   rendered.clear();
   dayDividers.clear();
@@ -573,12 +579,24 @@ function buildBubble(m, isMine, myUid, messageRef) {
       lightbox.hidden = false;
     });
     bubble.appendChild(img);
+  } else if (isVideoMessage(m)) {
+    bubble.classList.add("media");
+    const video = document.createElement("video");
+    video.controls = true;
+    video.playsInline = true;
+    video.preload = "none";
+    video.src = m.image;
+    video.setAttribute("aria-label", "Video message");
+    attachMediaPlayback(video);
+    bubble.appendChild(video);
   } else if (type === "audio" && typeof m.audio === "string" && m.audio.startsWith("data:audio/")) {
     bubble.classList.add("audio");
     const audio = document.createElement("audio");
     audio.controls = true;
     audio.preload = "metadata";
     audio.src = m.audio;
+    audio.setAttribute("aria-label", "Voice message");
+    attachMediaPlayback(audio);
     bubble.appendChild(audio);
   } else {
     const text = document.createElement("div");
@@ -631,6 +649,7 @@ function render(user, initial, expanded, hasOlder) {
   const ids = new Set(lastDocs.map((doc) => doc.id));
   for (const [id, record] of rendered) {
     if (ids.has(id)) continue;
+    record.bubble.querySelectorAll("audio, video").forEach((player) => player.pause());
     record.bubble.remove();
     rendered.delete(id);
   }
@@ -730,7 +749,7 @@ function attachLongPress(bubble, openActions) {
   bubble.addEventListener("pointerdown", (event) => {
     suppressClick = false;
     if (!event.isPrimary || event.button !== 0 ||
-        event.target.closest("button, audio, a")) return;
+        event.target.closest("button, audio, video, a")) return;
     start = { x: event.clientX, y: event.clientY };
     timer = setTimeout(() => {
       suppressClick = true;
@@ -744,7 +763,7 @@ function attachLongPress(bubble, openActions) {
     bubble.addEventListener(type, cancel);
   }
   bubble.addEventListener("contextmenu", (event) => {
-    if (event.target.closest("button, audio, a")) return;
+    if (event.target.closest("button, audio, video, a")) return;
     event.preventDefault();
     cancel();
     suppressClick = true;
@@ -836,7 +855,37 @@ for (const emoji of reactionEmojis) {
   actionEmojis.appendChild(button);
 }
 
+// Video attachments use the existing Firestore media field so current
+// authenticated message rules and the inline document limit stay intact.
+function isVideoMessage(message) {
+  return message.type === "image" && typeof message.image === "string" && message.image.startsWith("data:video/");
+}
+
+function attachMediaPlayback(player) {
+  player.addEventListener("play", () => {
+    messagesDiv.querySelectorAll("audio, video").forEach((other) => {
+      if (other !== player && !other.paused) other.pause();
+    });
+  });
+  if (player.tagName !== "AUDIO") return;
+  player.addEventListener("ended", () => {
+    // The DOM is ordered oldest to newest, including newly received messages.
+    const queue = Array.from(messagesDiv.querySelectorAll(".msg audio"));
+    const index = queue.indexOf(player);
+    if (index < 0 || !currentUser || !player.ended) return;
+    const next = queue[index + 1];
+    if (!next) return;
+    // Do not override another player if the user started it at the same time.
+    if (Array.from(messagesDiv.querySelectorAll("audio, video")).some((other) => other !== player && !other.paused)) return;
+    next.currentTime = 0;
+    next.play().catch(() => {
+      if (next.isConnected && currentUser) setStatus("Tap the next voice message to continue playback.", 4500);
+    });
+  });
+}
+
 function messageExcerpt(message) {
+  if (isVideoMessage(message)) return "Video";
   if (gifSource(message.text) || message.image?.startsWith("data:image/gif;")) return "GIF";
   if (message.type === "image") return message.customEmoji ? "Custom emoji" : "Photo";
   if (message.type === "audio") return "Voice message";
@@ -926,6 +975,7 @@ function updateButtons() {
   const hasText = input.value.trim().length > 0;
   sendBtn.hidden = !hasText;
   micBtn.hidden = hasText;
+  if (hasText) setVoiceOptions(false);
 }
 input.addEventListener("input", () => {
   updateButtons();
@@ -957,6 +1007,7 @@ const keyboardGifInput = document.getElementById("keyboard-gif-input");
 const customInput = document.getElementById("custom-emoji-input");
 
 function setMediaOpen(open) {
+  if (open) setVoiceOptions(false);
   if (!open && document.activeElement === keyboardGifInput) keyboardGifInput.blur();
   mediaPanel.hidden = !open;
   mediaToggle.setAttribute("aria-expanded", String(open));
@@ -1080,29 +1131,106 @@ keyboardGifInput.addEventListener("input", () => {
 });
 keyboardGifInput.addEventListener("drop", (event) => event.preventDefault());
 
-// ---------- Photos ----------
-photoBtn.addEventListener("click", () => photoInput.click());
+// ---------- Photos, videos and audio files ----------
+// Firestore rules cap inline base64 media at 900,000 characters. Keep
+// original audio and video bytes under a conservative 650,000 byte limit.
+const MAX_INLINE_BYTES = 650000;
+let attachmentBusy = false;
+const extensionTypes = {
+  mp4: "video/mp4", mov: "video/quicktime", webm: "video/webm",
+  mp3: "audio/mpeg", m4a: "audio/mp4", aac: "audio/aac",
+  wav: "audio/wav", ogg: "audio/ogg", opus: "audio/ogg", flac: "audio/flac",
+  jpg: "image/jpeg", jpeg: "image/jpeg", png: "image/png", gif: "image/gif", webp: "image/webp"
+};
 
-photoInput.addEventListener("change", async () => {
-  const file = photoInput.files[0];
-  photoInput.value = "";
-  if (!file) return;
-  if (file.type === "image/gif") {
-    await sendGifFile(file);
-    return;
+function attachmentMime(file, audioOnly) {
+  const extension = file.name.split(".").pop().toLowerCase();
+  if (audioOnly && extension === "webm" && (!file.type || file.type === "video/webm" || file.type === "application/octet-stream")) return "audio/webm";
+  if (file.type && file.type !== "application/octet-stream") return file.type.toLowerCase();
+  if (audioOnly && extension === "mp4") return "audio/mp4";
+  return extensionTypes[extension] || "";
+}
+
+async function prepareAttachment(file, audioOnly) {
+  const mime = attachmentMime(file, audioOnly);
+  const family = mime.split("/")[0];
+  if (audioOnly ? family !== "audio" : !["image", "video"].includes(family)) {
+    throw new Error(audioOnly ? "Choose an audio file." : "Choose a photo or video.");
   }
-  if (!file.type.startsWith("image/")) {
-    setStatus("Please choose a photo.", 4000);
-    return;
+  if (!file.size) throw new Error("File is empty.");
+  if (mime === "image/gif" || family !== "image") {
+    if (file.size > MAX_INLINE_BYTES) throw new Error("Over the 650 KB limit.");
+    if (mime === "image/gif") {
+      const header = await file.slice(0, 6).text();
+      if (!["GIF87a", "GIF89a"].includes(header)) throw new Error("Invalid GIF file.");
+    }
+    const data = await blobToDataURL(file.slice(0, file.size, mime));
+    if (data.length >= 900000) throw new Error("File is too large.");
+    return family === "audio" ? { type: "audio", audio: data } : { type: "image", image: data };
   }
-  setStatus("Sending photo...");
+  const image = await compressImage(file);
+  return { type: "image", image };
+}
+
+async function sendAttachments(files, audioOnly = false) {
+  if (!files.length || attachmentBusy || !auth.currentUser) return;
+  attachmentBusy = true;
+  const uid = auth.currentUser.uid;
+  photoBtn.disabled = uploadAudioBtn.disabled = true;
+  const failures = [];
+  let sent = 0;
   try {
-    const dataUrl = await compressImage(file);
-    await sendMessage({ type: "image", image: dataUrl });
-    setStatus("");
-  } catch (err) {
-    console.error(err);
-    setStatus("Photo could not be sent. Try a different one.", 5000);
+    for (let i = 0; i < files.length; i++) {
+      if (auth.currentUser?.uid !== uid) break;
+      const file = files[i];
+      setStatus("Sending attachment " + (i + 1) + " of " + files.length + "…");
+      try {
+        const fields = await prepareAttachment(file, audioOnly);
+        if (auth.currentUser?.uid !== uid) break;
+        await sendMessage(fields);
+        sent++;
+      } catch (error) {
+        console.warn("Attachment could not be sent:", error);
+        const reason = error instanceof Error && !error.code ? error.message : "Could not send.";
+        failures.push(file.name.slice(0, 60) + ": " + reason);
+      }
+    }
+    if (auth.currentUser?.uid === uid) {
+      const summary = sent + " of " + files.length + " sent.";
+      if (failures.length) {
+        setStatus(summary + " " + failures[0] + (failures.length > 1 ? " (" + (failures.length - 1) + " more failed.)" : ""), 10000);
+      } else {
+        setStatus(summary, 3500);
+      }
+    }
+  } finally {
+    attachmentBusy = false;
+    photoBtn.disabled = uploadAudioBtn.disabled = false;
+  }
+}
+
+photoBtn.addEventListener("click", () => photoInput.click());
+photoInput.addEventListener("change", () => {
+  const files = Array.from(photoInput.files);
+  photoInput.value = "";
+  void sendAttachments(files);
+});
+
+function setVoiceOptions(open) {
+  voiceOptions.hidden = !open;
+  micBtn.setAttribute("aria-expanded", String(open));
+}
+uploadAudioBtn.addEventListener("click", () => audioInput.click());
+audioInput.addEventListener("change", () => {
+  const files = Array.from(audioInput.files);
+  audioInput.value = "";
+  if (files.length) setVoiceOptions(false);
+  void sendAttachments(files, true);
+});
+voiceOptions.addEventListener("keydown", (event) => {
+  if (event.key === "Escape") {
+    setVoiceOptions(false);
+    micBtn.focus();
   }
 });
 
@@ -1162,7 +1290,15 @@ function showRecordingUI(on) {
   recBar.hidden = !on;
 }
 
-micBtn.addEventListener("click", startRecording);
+micBtn.addEventListener("click", () => {
+  const open = voiceOptions.hidden;
+  if (open) setMediaOpen(false);
+  setVoiceOptions(open);
+});
+recordVoiceBtn.addEventListener("click", () => {
+  setVoiceOptions(false);
+  void startRecording();
+});
 document.getElementById("rec-cancel").addEventListener("click", cancelRecording);
 document.getElementById("rec-send").addEventListener("click", () => {
   if (recorder && recorder.state !== "inactive") recorder.stop();

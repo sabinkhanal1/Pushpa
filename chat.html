@@ -391,6 +391,7 @@
     #reply-preview { display: flex; align-items: center; gap: 8px; margin: 4px 12px; background: #123b4f99; }
     #reply-preview > div { flex: 1; min-width: 0; }
   </style>
+  <link rel="stylesheet" href="/assets/css/journal-chat.css?v=1">
 </head>
 <body>
 
@@ -398,17 +399,21 @@
     <h1>Messenger</h1>
     <p class="sub">A private place, only for Sabin &amp; Pushpa</p>
     <button id="google-btn">Continue with Google</button>
-    <p class="privacy-note">Your Google name, email and successful chat access time are saved for the private chat administrator.</p>
+    <p class="privacy-note">Your Google name, email and successful chat access time are saved for the private chat administrator. Your profile photo and online status are shared with approved chat members while the chat is open; you can turn online sharing off in the menu.</p>
     <p id="login-error"></p>
   </div>
 
   <div id="chat-box" hidden>
     <header>
-      <div>
-        <div class="title">Chatting</div>
-        <div class="tag">Sabin ❤️ Pushpa</div>
+      <div class="journal-partner">
+        <a href="/" class="journal-back" aria-label="Back to the main website">‹</a>
+        <div id="partner-avatar" aria-hidden="true"><span>P</span><img alt="" hidden referrerpolicy="no-referrer"></div>
+        <div class="journal-name">
+          <div class="title" id="partner-name">Pushpa Magar</div>
+          <div class="tag"><span id="presence-dot"></span><span id="partner-status" title="Online means the private chat was recently active">Checking status…</span></div>
+        </div>
       </div>
-      <button id="logout-btn">Log out</button>
+      <button id="logout-btn" type="button">Log out</button>
     </header>
 
     <div id="messages"></div>
@@ -442,11 +447,11 @@
     </section>
 
     <form id="chat-form">
-      <button id="photo-btn" class="round-btn ghost" type="button" aria-label="Send photos or videos" title="Photos & videos">📷</button>
+      <button id="photo-btn" class="round-btn ghost" type="button" aria-label="Send photos or videos" title="Photos & videos">＋</button>
       <input id="photo-input" type="file" accept="image/*,video/*,.mp4,.mov,.webm" multiple hidden>
-      <button id="media-toggle" class="round-btn ghost" type="button" aria-label="Emoji and GIFs" aria-controls="chat-media" aria-expanded="false">GIF</button>
+      <button id="media-toggle" class="round-btn ghost" type="button" aria-label="Emoji and GIFs" aria-controls="chat-media" aria-expanded="false">☺</button>
       <input id="msg-input" placeholder="Write a message…" autocomplete="off" maxlength="1000">
-      <button id="mic-btn" class="round-btn" type="button" aria-label="Record or upload voice message" title="Voice messages" aria-controls="voice-options" aria-expanded="false">🎤</button>
+      <button id="mic-btn" class="round-btn" type="button" aria-label="Record or upload voice message" title="Voice messages" aria-controls="voice-options" aria-expanded="false">🎙</button>
       <button id="send-btn" class="round-btn" type="submit" hidden aria-label="Send">➤</button>
     </form>
 
@@ -478,8 +483,8 @@
 
   <div id="lightbox" hidden><img alt="Photo"></div>
 
-  <script type="module" src="/assets/js/chat.js?v=27"></script>
-  <script type="module" src="/assets/js/call.js?v=19"></script>
+  <script type="module" src="/assets/js/chat.js?v=28"></script>
+  <script type="module" src="/assets/js/call.js?v=20"></script>
   <script type="module" src="/assets/js/chat-notifications.js?v=3"></script>
 </body>
 </html>

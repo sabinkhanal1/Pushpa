@@ -14,6 +14,53 @@ service cloud.firestore {
         && request.auth.token.email == 'sabinkhanal809@gmail.com';
     }
 
+    // Presence is shared only inside the already-approved private chat.
+    function presenceRole() {
+      return request.auth.token.email == 'skidingboom@gmail.com' ? 'pushpa' :
+        (request.auth.token.email == 'sabinkhanal809@gmail.com' ? 'sabin' : 'test');
+    }
+    match /chatPresence/{uid} {
+      allow read: if isAllowed();
+      allow create, update: if isAllowed() && uid == request.auth.uid
+        && request.resource.data.keys().hasOnly(['uid','role','photoURL','lastActive'])
+        && request.resource.data.keys().hasAll(['uid','role','photoURL','lastActive'])
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.role == presenceRole()
+        && request.resource.data.photoURL is string
+        && request.resource.data.photoURL.size() <= 500
+        && request.resource.data.lastActive == request.time;
+      allow delete: if isAllowed() && uid == request.auth.uid;
+    }
+
+    // Only the signed-in actor can append a Yes, No or dodge event.
+    // The existing admin alone can view these records.
+    match /proposalEvents/{eventId} {
+      allow read: if isAdmin();
+      allow create: if isAllowed()
+        && request.resource.data.keys().hasOnly(['uid','email','action','createdAt'])
+        && request.resource.data.keys().hasAll(['uid','email','action','createdAt'])
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.email == request.auth.token.email
+        && request.resource.data.action in ['yes','no','no_dodge']
+        && request.resource.data.createdAt == request.time;
+      allow update, delete: if false;
+    }
+
+    // Birth-date settings are visible only to approved authenticated users.
+    // The owner sets them privately instead of exposing dates in public source.
+    match /proposalSettings/{setting} {
+      allow read: if isAllowed() && setting == 'constellations';
+      allow create, update: if isAdmin() && setting == 'constellations'
+        && request.resource.data.keys().hasOnly(['sabinDate','pushpaDate','updatedAt'])
+        && request.resource.data.keys().hasAll(['sabinDate','pushpaDate','updatedAt'])
+        && request.resource.data.sabinDate is string
+        && request.resource.data.pushpaDate is string
+        && request.resource.data.sabinDate.matches('^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[0-2])$')
+        && request.resource.data.pushpaDate.matches('^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[0-2])$')
+        && request.resource.data.updatedAt == request.time;
+      allow delete: if isAdmin() && setting == 'constellations';
+    }
+
     match /messages/{msg} {
       allow read: if isAllowed();
 

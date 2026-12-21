@@ -1386,7 +1386,7 @@ body.unlocked #proposal {
     <button class="yes-btn" id="yesBtn">Yes</button>
     <button class="no-btn" id="noBtn">No</button>
   </div>
-  <p class="proposal-note">Your Yes/No taps and playful button dodges are saved for Sabin to see. You can choose either answer.</p>
+  <p class="proposal-note">Your choices and button interactions are shared with Sabin.</p>
   <div id="proposal-status" class="proposal-status" role="status" aria-live="polite"></div>
   <div id="result" hidden><button type="button" id="universe-reopen">Revisit our universe ✦</button></div>
 </section>
@@ -1564,40 +1564,57 @@ const io = new IntersectionObserver(entries => {
 
 revealEls.forEach(el => io.observe(el));
 
-// Proposal: retain the playful movement without making a real No impossible.
+// Proposal: restore the original playful movement and size styling.
+// Actual No clicks remain available and are recorded as No, not a dodge.
 const yesBtn = document.getElementById('yesBtn');
 const noBtn = document.getElementById('noBtn');
 const result = document.getElementById('result');
 const btnRow = document.querySelector('.btn-row');
 let dodges = 0;
-let noClicks = 0;
+let returnTimer = 0;
+let noAnswered = false;
 
 function proposalActivity(action) {
   window.dispatchEvent(new CustomEvent("proposal-activity", {detail:{action}}));
 }
 function playfulSizes() {
-  const scale = Math.min(1.24, 1 + .055 * (dodges + noClicks));
-  yesBtn.style.transform = "scale(" + scale + ")";
-  // Typography shrinks lightly; the No tap target always remains accessible.
-  noBtn.style.fontSize = Math.max(.83, 1.05 - .04 * (dodges + noClicks)) + "rem";
+  yesBtn.classList.add('yes-grown');
+  yesBtn.style.transform = "scale(" + (1 + .10 * Math.min(dodges, 2)) + ")";
+  noBtn.style.fontSize = Math.max(.83, 1.05 - .09 * dodges) + "rem";
+}
+function floatNo() {
+  const box = noBtn.getBoundingClientRect();
+  const maxX = btnRow.clientWidth * .32;
+  const maxY = 24;
+  const x = Math.max(12 - box.left, Math.min(window.innerWidth - box.right - 12, (Math.random()*2-1) * maxX));
+  const y = Math.max(12 - box.top, Math.min(window.innerHeight - box.bottom - 12, (Math.random()*2-1) * maxY));
+  noBtn.style.transform = 'translate(' + x + 'px,' + y + 'px)';
+  clearTimeout(returnTimer);
+  returnTimer = setTimeout(() => { noBtn.style.transform = ""; }, 600);
 }
 function dodgeNo(event) {
-  if (!event.isTrusted || event.pointerType === "touch" || dodges >= 2 ||
+  if (!event.isTrusted || event.pointerType === "touch" || noAnswered || dodges >= 2 ||
       document.activeElement === noBtn || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
   dodges++;
   playfulSizes();
-  const maxX = Math.min(30, btnRow.clientWidth * .07);
-  const x = (Math.random()*2-1) * maxX;
-  noBtn.style.transform = 'translate(' + x + 'px, -7px)';
+  floatNo();
   proposalActivity("no_dodge");
-  setTimeout(()=> { noBtn.style.transform = ""; }, 420);
 }
 noBtn.addEventListener('pointerenter', dodgeNo);
-noBtn.addEventListener('click', () => {
-  noClicks++;
-  playfulSizes();
+noBtn.addEventListener('focus', () => {
+  clearTimeout(returnTimer);
+  noBtn.style.transform = "";
+});
+noBtn.addEventListener('click', (event) => {
+  noAnswered = true;
+  clearTimeout(returnTimer);
+  noBtn.style.transform = "";
   proposalActivity("no");
-  document.getElementById("proposal-status").textContent = "Take your time. Your answer matters.";
+  document.getElementById("proposal-status").textContent = "Your answer matters.";
+  // Touch users still see the playful float, only AFTER their No has counted.
+  if (event.pointerType === "touch" && !window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    requestAnimationFrame(floatNo);
+  }
 });
 
 yesBtn.addEventListener('click', () => {
@@ -1765,7 +1782,6 @@ window.addEventListener("proposal-activity", async event => {
     return;
   }
   proposalPending++;
-  showProposalSave("Saving activity…");
   try {
     await addDoc(collection(db,"proposalEvents"), {
       uid:user.uid,email:user.email,action,createdAt:serverTimestamp()
@@ -1776,7 +1792,7 @@ window.addEventListener("proposal-activity", async event => {
   } finally {
     proposalPending--;
     if (!proposalPending) {
-      showProposalSave(proposalFailed ? "Some activity could not be saved." : "Activity saved.");
+      if (proposalFailed) showProposalSave("Your response could not be shared. Please try again.");
       proposalFailed = false;
     }
   }

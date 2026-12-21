@@ -67,7 +67,7 @@ function showNotification(message) {
   const title = message.senderName || "New chat message";
   let body = "You received a new message";
   if (message.type === "audio") body = "Sent a voice message";
-  else if (message.type === "image") body = message.customEmoji ? "Sent an emoji" : "Sent a photo";
+  else if (message.type === "image") body = message.image?.startsWith("data:video/") ? "Sent a video" : message.customEmoji ? "Sent an emoji" : "Sent a photo";
   else if (typeof message.text === "string" && message.text.trim()) {
     body = message.text.trim().slice(0, 120);
   }

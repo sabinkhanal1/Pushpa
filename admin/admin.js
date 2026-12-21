@@ -195,6 +195,7 @@ function renderMessages() {
   if (!state.messages.length) { list.append(make('div', 'empty', 'No chat messages found.')); return; }
   for (const message of state.messages) {
     const isCall = message.type === 'call';
+    const isVideo = message.type === 'image' && typeof message.image === 'string' && message.image.startsWith('data:video/');
     const name = isCall
       ? personName(message.callerUid, message.callerName || personName(message.uid, message.senderName))
       : personName(message.uid, message.senderName);
@@ -202,13 +203,15 @@ function renderMessages() {
     const avatar = make('div', 'message-avatar', name.slice(0,1).toUpperCase());
     const content = make('div', 'message-content');
     const top = make('div', 'message-top');
-    top.append(make('span', 'sender', isCall ? 'Started by ' + name : name), make('span', 'message-kind', message.type || 'text'), make('span', 'message-time', dateText(message.createdAt)));
+    top.append(make('span', 'sender', isCall ? 'Started by ' + name : name), make('span', 'message-kind', isVideo ? 'video' : message.type || 'text'), make('span', 'message-time', dateText(message.createdAt)));
     content.append(top);
     const preview = make('div', 'message-preview');
     if (message.type === 'audio' && typeof message.audio === 'string' && message.audio.startsWith('data:audio/')) {
       preview.classList.add('voice-preview');
       preview.append(make('span', 'voice-label', '♫ Voice message'));
       const player = make('audio', 'voice-player'); player.controls = true; player.preload = 'none'; player.src = message.audio; preview.append(player);
+    } else if (isVideo) {
+      const player = make('video', 'message-image'); player.controls = true; player.playsInline = true; player.preload = 'none'; player.src = message.image; preview.append(player);
     } else if (message.type === 'image' && typeof message.image === 'string' && message.image.startsWith('data:image/')) {
       const image = make('img', 'message-image'); image.src = message.image; image.alt = 'Chat image attachment'; image.loading = 'lazy'; preview.append(image);
     } else if (message.type === 'call') {
@@ -283,7 +286,7 @@ function renderOverview() {
   compactList('overview-messages',state.messages.slice(0,4).map((message)=>({
     title:personName(message.uid),
     subtitle:dateText(message.createdAt),
-    preview:message.type==='text'?message.text:(message.type==='image'?'Photo':message.type==='audio'?'Voice message':message.type==='call'?'Call · '+callResult(message.outcome):message.type)
+    preview:message.type==='text'?message.text:(message.type==='image'?(message.image?.startsWith('data:video/')?'Video':'Photo'):message.type==='audio'?'Voice message':message.type==='call'?'Call · '+callResult(message.outcome):message.type)
   })));
   compactList('overview-locations',state.locations.map((place)=>({
     title:profileFor(place.uid)?.displayName||place.name||personName(place.uid),

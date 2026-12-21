@@ -2,7 +2,7 @@ import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.12.2/fireba
 import { getAuth, GoogleAuthProvider, onAuthStateChanged, signInWithPopup, signOut } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js';
 import {
   getFirestore, collection, doc, getDoc, getDocs, query, orderBy, limit, startAfter,
-  updateDoc, deleteDoc, where, getCountFromServer, setDoc, serverTimestamp
+  updateDoc, deleteDoc, where, getCountFromServer, setDoc, serverTimestamp, getDocsFromServer, writeBatch
 } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
 
 const firebaseConfig = {
@@ -80,6 +80,7 @@ document.querySelectorAll('[data-open-view]').forEach((button) => button.addEven
 
 onAuthStateChanged(auth, async (user) => {
   state.user = user;
+  clearPrivateGalleryImport();
   el('account-email').textContent = user?.email || '';
   el('sign-out').hidden = !user;
   el('sign-in-screen').hidden = !!user;
@@ -161,10 +162,97 @@ el('birthday-settings').addEventListener('submit',async event=>{
   }catch(error){el('birthday-settings-status').textContent=explain(error);}
   finally{el('save-birthday-settings').disabled=false;}
 });
+// Private gallery import: only actual verified admin accounts can write.
+let stagedGallery = [], galleryImportBusy = false, gallerySelectionGeneration = 0;
+function galleryAdmin() {
+  return !!state.user?.emailVerified && state.user.email?.toLowerCase() === ADMIN_EMAIL && auth.currentUser?.uid === state.user.uid;
+}
+function clearPrivateGalleryImport() {
+  gallerySelectionGeneration++;
+  stagedGallery = [];
+  el('gallery-package').value = '';
+  el('gallery-package-preview').replaceChildren();
+  el('gallery-saved').replaceChildren();
+  el('gallery-import-submit').disabled = true;
+  el('gallery-status').textContent = '';
+}
+function validatePhotoPackage(value) {
+  if (value?.version !== 1 || !Array.isArray(value.photos) || value.photos.length < 1 || value.photos.length > 20) throw Error('Choose a valid private photo package (1–20 photos).');
+  const names = new Set();
+  return value.photos.map((photo) => {
+    if (!photo || typeof photo.filename !== 'string' || !/^[a-z0-9][a-z0-9-]{0,75}\\.webp$/.test(photo.filename) || names.has(photo.filename)) throw Error('Invalid or duplicate photo filename.');
+    if (typeof photo.caption !== 'string' || !photo.caption.trim() || photo.caption.length > 180) throw Error('A caption must be 1–180 characters.');
+    if (!Number.isInteger(photo.position) || photo.position < 0 || photo.position > 10000) throw Error('Invalid photo order.');
+    if (typeof photo.image !== 'string' || photo.image.length > 900000 || !photo.image.startsWith('data:image/webp;base64,')) throw Error('Invalid or oversized photo.');
+    const bytes = atob(photo.image.slice('data:image/webp;base64,'.length));
+    if (bytes.slice(0,4) !== 'RIFF' || bytes.slice(8,12) !== 'WEBP') throw Error('Only real WebP images are supported.');
+    names.add(photo.filename);
+    return {filename:photo.filename,caption:photo.caption.trim(),position:photo.position,image:photo.image};
+  });
+}
+function galleryCard(photo) {
+  const card = make('div','gallery-import-card');
+  const image = document.createElement('img'); image.src = photo.image; image.alt = photo.caption; image.loading = 'lazy';
+  const details = make('div','gallery-image-details');
+  details.append(make('strong','',photo.filename),make('p','',photo.caption));
+  card.append(image,details);
+  return card;
+}
+async function loadPrivateGallery() {
+  if (!galleryAdmin()) return;
+  const uid=state.user.uid, list=el('gallery-saved');
+  list.replaceChildren(make('p','help','Loading private gallery…'));
+  try {
+    const result = await getDocsFromServer(collection(db,'privateGallery'));
+    if (!galleryAdmin() || state.user.uid !== uid) return;
+    const photos = result.docs.map(record=>record.data()).sort((a,b)=>a.position-b.position || a.filename.localeCompare(b.filename));
+    list.replaceChildren(make('p','help',photos.length+' private photos saved.'));
+    for (const photo of photos) list.append(galleryCard(photo));
+  } catch(error){ if(galleryAdmin() && state.user.uid===uid) list.replaceChildren(make('p','help',explain(error))); }
+}
+el('gallery-package').addEventListener('change',async event=>{
+  const generation=++gallerySelectionGeneration, file=event.target.files?.[0];
+  stagedGallery=[];
+  el('gallery-package-preview').replaceChildren();
+  el('gallery-import-submit').disabled=true;
+  el('gallery-status').textContent='';
+  if(!file || !galleryAdmin()) return;
+  try {
+    if(file.size>8_000_000) throw Error('The photo package exceeds the import limit.');
+    const photos=validatePhotoPackage(JSON.parse(await file.text()));
+    if(!galleryAdmin() || generation!==gallerySelectionGeneration) return;
+    stagedGallery=photos;
+    for(const photo of photos) el('gallery-package-preview').append(galleryCard(photo));
+    el('gallery-status').textContent=photos.length+' photos ready to save privately.';
+    el('gallery-import-submit').disabled=false;
+  } catch(error){ if(generation===gallerySelectionGeneration) el('gallery-status').textContent=error.message; }
+});
+el('private-gallery-import').addEventListener('submit',async event=>{
+  event.preventDefault();
+  if(!galleryAdmin() || galleryImportBusy || !stagedGallery.length) return;
+  galleryImportBusy=true;
+  const uid=state.user.uid, photos=stagedGallery.slice();
+  el('gallery-import-submit').disabled=true;el('gallery-package').disabled=true;
+  el('gallery-status').textContent='Saving private photos…';
+  try {
+    const batch=writeBatch(db);
+    for(const photo of photos) batch.set(doc(db,'privateGallery',photo.filename.slice(0,-5)),{...photo,updatedAt:serverTimestamp()});
+    await batch.commit();
+    if(galleryAdmin() && state.user.uid===uid){
+      el('gallery-status').textContent=photos.length+' private photos saved successfully.';
+      stagedGallery=[];el('gallery-package').value='';el('gallery-package-preview').replaceChildren();
+      await loadPrivateGallery();
+    }
+  }catch(error){if(galleryAdmin() && state.user.uid===uid)el('gallery-status').textContent=explain(error);}
+  finally{galleryImportBusy=false;el('gallery-package').disabled=false;el('gallery-import-submit').disabled=!stagedGallery.length || !galleryAdmin();}
+});
+el('refresh-gallery').addEventListener('click',()=>loadPrivateGallery());
+
 function switchView(name) {
   document.querySelectorAll('.tab').forEach((tab) => tab.classList.toggle('active', tab.dataset.view === name));
   document.querySelectorAll('.view').forEach((view) => { view.hidden = view.id !== 'view-' + name; });
   if (name === 'proposal') { void loadProposalActivity(); void loadBirthdaySettings(); }
+  if (name === 'gallery') void loadPrivateGallery();
 }
 async function loadDashboard(reset) {
   if (state.busy) return;

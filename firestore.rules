@@ -61,6 +61,27 @@ service cloud.firestore {
       allow delete: if isAdmin() && setting == 'constellations';
     }
 
+    // Access-controlled private gallery photos. No public image URLs are created.
+    match /privateGallery/{photoId} {
+      allow read: if isAllowed();
+      allow create, update: if isAdmin()
+        && request.resource.data.keys().hasOnly(['filename','caption','image','position','updatedAt'])
+        && request.resource.data.keys().hasAll(['filename','caption','image','position','updatedAt'])
+        && photoId.matches('^[a-z0-9][a-z0-9-]{0,75}$')
+        && request.resource.data.filename == photoId + '.webp'
+        && request.resource.data.caption is string
+        && request.resource.data.caption.size() > 0
+        && request.resource.data.caption.size() <= 180
+        && request.resource.data.image is string
+        && request.resource.data.image.size() <= 900000
+        && request.resource.data.image.matches('^data:image/webp;base64,.*$')
+        && request.resource.data.position is int
+        && request.resource.data.position >= 0
+        && request.resource.data.position <= 10000
+        && request.resource.data.updatedAt == request.time;
+      allow delete: if isAdmin();
+    }
+
     match /messages/{msg} {
       allow read: if isAllowed();
 

@@ -811,6 +811,9 @@
   object-position: center;
 }
 
+/* Private photographs retain their full original framing. */
+.polaroid.private-photo .frame > img { object-fit: contain; background: #fff; }
+
 /* Keep the entire video-call screenshot visible */
 .polaroid.video-call-photo .frame {
   aspect-ratio: 3 / 4;
@@ -1497,9 +1500,10 @@ wrap.addEventListener('click', async () => {
 });
 // build polaroids with graceful fallback if photo file is missing
 const polaroidWrap = document.getElementById('polaroids');
-CONFIG.photos.forEach((p) => {
+function addPolaroid(p, isPrivate = false) {
   const card = document.createElement('div');
   card.className = 'polaroid';
+  if (isPrivate) card.classList.add('private-photo');
 
   if (
     p.caption.includes('Sometimes I stare at your pictures') ||
@@ -1522,7 +1526,7 @@ CONFIG.photos.forEach((p) => {
 
   const img = document.createElement('img');
   img.alt = p.caption;
-  img.loading = 'eager';
+  img.loading = isPrivate ? 'lazy' : 'eager';
   img.decoding = 'async';
 
   img.onload = () => {
@@ -1531,7 +1535,7 @@ CONFIG.photos.forEach((p) => {
   };
 
   img.onerror = () => {
-    console.error('Failed to load photo:', img.src);
+    if (!isPrivate) console.error('Failed to load photo:', img.src);
     placeholder.textContent = 'Photo unavailable 💔';
   };
 
@@ -1545,7 +1549,19 @@ CONFIG.photos.forEach((p) => {
   card.appendChild(frame);
   card.appendChild(cap);
   polaroidWrap.appendChild(card);
-});
+}
+CONFIG.photos.forEach(p => addPolaroid(p));
+window.clearPrivateGallery = () => {
+  polaroidWrap.querySelectorAll('.private-photo').forEach(card => {
+    const image = card.querySelector('img');
+    if (image) image.removeAttribute('src');
+    card.remove();
+  });
+};
+window.renderPrivateGallery = photos => {
+  window.clearPrivateGallery();
+  for (const photo of photos) addPolaroid({src:photo.image,caption:photo.caption},true);
+};
 
 // build reasons
 const reasonList = document.getElementById('reasonList');
@@ -1685,7 +1701,7 @@ import {
   getAuth, GoogleAuthProvider, signInWithPopup, onAuthStateChanged, signOut
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 
-import { doc, getDocFromServer, getFirestore, collection, addDoc, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+import { doc, getDocFromServer, getDocsFromServer, getFirestore, collection, addDoc, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
 const firebaseConfig = {
   apiKey: "AIzaSyBmmjZPadQnPPrzsZEHcFQH1oAGzQ8TmDs",
@@ -1810,7 +1826,10 @@ window.addEventListener("proposal-activity", async event => {
   }
 });
 
+let galleryAuthGeneration = 0;
 onAuthStateChanged(auth, async (user) => {
+  const galleryGeneration = ++galleryAuthGeneration;
+  window.clearPrivateGallery?.();
   proposalUserUid = null;
   window.loveUniverseConfig = null;
   if (!user) {
@@ -1848,6 +1867,15 @@ onAuthStateChanged(auth, async (user) => {
   }
 
   proposalUserUid = user.uid;
+  // Private images are loaded from authenticated Firestore only, never public URLs.
+  getDocsFromServer(collection(db, "privateGallery")).then(snapshot => {
+    if (galleryGeneration !== galleryAuthGeneration || auth.currentUser?.uid !== user.uid) return;
+    const photos = snapshot.docs.map(record => record.data()).filter(photo =>
+      typeof photo.caption === "string" && typeof photo.image === "string" &&
+      photo.image.startsWith("data:image/webp;base64,") && Number.isInteger(photo.position)
+    ).sort((a,b) => a.position - b.position || a.filename.localeCompare(b.filename));
+    window.renderPrivateGallery?.(photos);
+  }).catch(error => console.warn("Private gallery could not be loaded:", error.code));
   // Birth dates are private settings, never hardcoded in the public Git repository.
   // The experience still works generically if settings have not yet been saved.
   getDocFromServer(doc(db, "proposalSettings", "constellations")).then(snapshot => {

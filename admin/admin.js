@@ -2,7 +2,7 @@ import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.12.2/fireba
 import { getAuth, GoogleAuthProvider, onAuthStateChanged, signInWithPopup, signOut } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js';
 import {
   getFirestore, collection, doc, getDoc, getDocs, query, orderBy, limit, startAfter,
-  updateDoc, deleteDoc, where, getCountFromServer, setDoc, serverTimestamp, getDocsFromServer, writeBatch
+  updateDoc, deleteDoc, where, setDoc, serverTimestamp, getDocsFromServer, writeBatch
 } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
 
 import { readPrivatePhoto, writePrivatePhoto } from '/assets/js/private-gallery.js?v=1';
@@ -294,24 +294,27 @@ async function loadProposalActivity() {
   el('proposal-error').textContent='Loading activity…';
   try {
     const source=collection(db,'proposalEvents');
-    const events=await getDocs(query(source,orderBy('createdAt','desc'),limit(100)));
+    // Single-field query avoids requiring a composite index. Earlier test and
+    // hover events are excluded, not deleted from the database.
+    const snapshot=await getDocs(query(source,where('email','==','skidingboom@gmail.com')));
     if (state.user?.uid!==uid) return;
+    const events=snapshot.docs.map(item=>item.data()).filter(event=>event.action==='yes'||event.action==='no')
+      .sort((a,b)=>(b.createdAt?.toMillis?.()||0)-(a.createdAt?.toMillis?.()||0));
     body.replaceChildren();
-    if (!events.docs.length) emptyRow(body,3,'No proposal events have been saved yet.');
-    for(const item of events.docs){
-      const event=item.data(), row=make('tr');
-      const name=event.email==='skidingboom@gmail.com'?'Pushpa Magar':event.email===ADMIN_EMAIL?'Sabin Khanal':'Test account';
-      const action=({yes:'Yes clicked',no:'No clicked',no_dodge:'Playful dodge'})[event.action]||'Unknown';
-      row.append(make('td','',name),make('td','',action),make('td','',dateText(event.createdAt)));
+    if (!events.length) emptyRow(body,3,'No Yes or No clicks from Pushpa have been saved yet.');
+    for(const event of events.slice(0,100)){
+      const row=make('tr');
+      row.append(make('td','','Pushpa Magar'),make('td','',event.action==='yes'?'Yes clicked':'No clicked'),make('td','',dateText(event.createdAt)));
       body.append(row);
     }
-    const counts=await Promise.all(['yes','no','no_dodge'].map(action=>getCountFromServer(query(source,where('email','==','skidingboom@gmail.com'),where('action','==',action)))));
-    if (state.user?.uid!==uid) return;
-    ['proposal-yes','proposal-no','proposal-dodges'].forEach((id,i)=>el(id).textContent=String(counts[i].data().count));
+    const yes=events.filter(event=>event.action==='yes').length,no=events.length-yes;
+    el('proposal-yes').textContent=String(yes);
+    el('proposal-no').textContent=String(no);
+    el('proposal-total').textContent=String(events.length);
     el('proposal-error').textContent='';
   } catch(error) {
     if(state.user?.uid!==uid)return;
-    ['proposal-yes','proposal-no','proposal-dodges'].forEach(id=>el(id).textContent='—');
+    ['proposal-yes','proposal-no','proposal-total'].forEach(id=>el(id).textContent='—');
     el('proposal-error').textContent=error?.code==='permission-denied'?'Publish the updated Firestore rules to enable proposal activity.':explain(error);
   } finally {
     proposalBusy=false;

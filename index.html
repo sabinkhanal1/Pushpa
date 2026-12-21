@@ -904,7 +904,12 @@
     position:relative;
     transition:transform .18s ease;
   }
-  .yes-grown{ font-size:1.4rem; padding:1.2rem 2.6rem; }
+  .yes-grown{ font-size:clamp(1.05rem,4vw,1.3rem); padding:1rem clamp(1.1rem,5vw,2.1rem); }
+  #proposal .no-btn{min-width:76px;min-height:44px;touch-action:manipulation;z-index:2}
+  #proposal .yes-btn{min-height:44px;touch-action:manipulation}
+  #proposal .no-choice-link{margin-top:1.1rem;border:0;background:transparent;color:var(--rose);font:inherit;text-decoration:underline;text-underline-offset:3px;cursor:pointer;min-height:44px;padding:.3rem .6rem;}
+  #proposal .no-choice-link:focus-visible,#proposal button:focus-visible{outline:2px solid currentColor;outline-offset:4px;}
+  #proposal .no-btn:focus-visible{transform:none!important;transition:none!important}
 
   #result{
     margin-top:2rem;
@@ -1399,6 +1404,7 @@ img[data-private-photo][hidden]{display:none!important}
     <button class="yes-btn" id="yesBtn">Yes</button>
     <button class="no-btn" id="noBtn">No</button>
   </div>
+  <button type="button" class="no-choice-link" id="noSteadyBtn">No, thanks</button>
   <div id="proposal-status" class="proposal-status" role="status" aria-live="polite"></div>
   <div id="result" hidden><button type="button" id="universe-reopen">Revisit our universe ✦</button></div>
 </section>
@@ -1407,7 +1413,7 @@ img[data-private-photo][hidden]{display:none!important}
   made with too much heart by Sabin
   <details class="proposal-privacy">
     <summary>Privacy &amp; choices</summary>
-    <p>Proposal responses and playful button interactions are saved for Sabin to review. Either answer is welcome.</p>
+    <p>When Pushpa is signed in, her Yes and No clicks are saved for Sabin to review. Hovering and test-account clicks aren’t saved. Either answer is welcome.</p>
   </details>
 </footer>
 <dialog id="love-universe" aria-labelledby="universe-title">
@@ -1591,65 +1597,100 @@ const io = new IntersectionObserver(entries => {
 
 revealEls.forEach(el => io.observe(el));
 
-// Proposal: restore the original playful movement and size styling.
-// Actual No clicks remain available and are recorded as No, not a dodge.
+// Every playful encounter can move No again. Actual Yes and No remain
+// available to mouse, touch and keyboard users; only actual clicks are saved.
 const yesBtn = document.getElementById('yesBtn');
 const noBtn = document.getElementById('noBtn');
+const noSteadyBtn = document.getElementById('noSteadyBtn');
 const result = document.getElementById('result');
 const btnRow = document.querySelector('.btn-row');
 let dodges = 0;
 let returnTimer = 0;
-let noAnswered = false;
+let lastHoverPoint = null;
+const reduceMotion = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 function proposalActivity(action) {
   window.dispatchEvent(new CustomEvent("proposal-activity", {detail:{action}}));
 }
 function playfulSizes() {
+  dodges++;
   yesBtn.classList.add('yes-grown');
-  yesBtn.style.transform = "scale(" + (1 + .10 * Math.min(dodges, 2)) + ")";
-  noBtn.style.fontSize = Math.max(.83, 1.05 - .09 * dodges) + "rem";
+  // Size is bounded for small screens, but movement never runs out.
+  yesBtn.style.transform = "scale(" + (1 + .35 * (1 - Math.exp(-dodges / 3))) + ")";
+  noBtn.style.fontSize = Math.max(.83, 1.05 - .025 * dodges) + "rem";
 }
-function floatNo() {
+function settleNo() {
+  clearTimeout(returnTimer);
+  noBtn.style.transform = "";
+}
+function floatNo(event) {
+  if (reduceMotion() || noBtn.matches(':focus-visible')) return;
   const box = noBtn.getBoundingClientRect();
-  const maxX = btnRow.clientWidth * .32;
-  const maxY = 24;
-  const x = Math.max(12 - box.left, Math.min(window.innerWidth - box.right - 12, (Math.random()*2-1) * maxX));
-  const y = Math.max(12 - box.top, Math.min(window.innerHeight - box.bottom - 12, (Math.random()*2-1) * maxY));
+  const transform = getComputedStyle(noBtn).transform;
+  let tx=0,ty=0;
+  if(transform !== 'none') {
+    const matrix = new DOMMatrixReadOnly(transform);
+    tx=matrix.m41;ty=matrix.m42;
+  }
+  const base={left:box.left-tx,right:box.right-tx,top:box.top-ty,bottom:box.bottom-ty};
+  const yes= yesBtn.getBoundingClientRect(), steady=noSteadyBtn.getBoundingClientRect();
+  const margin=10, maxX=Math.min(125,btnRow.clientWidth*.44), maxY=100;
+  const clamp=(n,min,max)=>Math.max(min,Math.min(max,n));
+  const overlaps=(a,b)=>a.left < b.right+5 && a.right > b.left-5 && a.top < b.bottom+5 && a.bottom > b.top-5;
+  const candidates=[];
+  for(const [dx,dy] of [[1,-1],[-1,-1],[1,1],[-1,1],[1,0],[-1,0],[0,-1],[0,1],[.5,-.6],[-.5,-.6],[.6,.6],[-.6,.6]]) {
+    const x=clamp(dx*maxX,margin-base.left,window.innerWidth-margin-base.right);
+    const y=clamp(dy*maxY,margin-base.top,window.innerHeight-margin-base.bottom);
+    const target={left:base.left+x,right:base.right+x,top:base.top+y,bottom:base.bottom+y};
+    if(Math.hypot(x-tx,y-ty)<22||overlaps(target,yes)||overlaps(target,steady))continue;
+    const px=event?.clientX,py=event?.clientY;
+    if(Number.isFinite(px)&&Number.isFinite(py)&&px>=target.left-8&&px<=target.right+8&&py>=target.top-8&&py<=target.bottom+8)continue;
+    candidates.push([x,y]);
+  }
+  if(!candidates.length){settleNo();return;}
+  const [x,y]=candidates[Math.floor(Math.random()*candidates.length)];
   noBtn.style.transform = 'translate(' + x + 'px,' + y + 'px)';
   clearTimeout(returnTimer);
-  returnTimer = setTimeout(() => { noBtn.style.transform = ""; }, 600);
+  returnTimer=setTimeout(settleNo,650);
 }
 function dodgeNo(event) {
-  if (!event.isTrusted || event.pointerType === "touch" || noAnswered || dodges >= 2 ||
-      document.activeElement === noBtn || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-  dodges++;
+  if(!event.isTrusted || event.pointerType==="touch" || reduceMotion() || noBtn.matches(':focus-visible'))return;
+  // Do not count stationary-pointer enter events triggered by the animation itself.
+  const point={x:event.clientX,y:event.clientY};
+  if(lastHoverPoint && Math.hypot(point.x-lastHoverPoint.x,point.y-lastHoverPoint.y)<5)return;
+  lastHoverPoint=point;
   playfulSizes();
-  floatNo();
-  proposalActivity("no_dodge");
+  floatNo(event);
 }
-noBtn.addEventListener('pointerenter', dodgeNo);
-noBtn.addEventListener('focus', () => {
-  clearTimeout(returnTimer);
-  noBtn.style.transform = "";
-});
-noBtn.addEventListener('click', (event) => {
-  noAnswered = true;
-  clearTimeout(returnTimer);
-  noBtn.style.transform = "";
+window.addEventListener('pointermove',event=>{
+  if(lastHoverPoint && Math.hypot(event.clientX-lastHoverPoint.x,event.clientY-lastHoverPoint.y)>=5) lastHoverPoint=null;
+},{passive:true});
+noBtn.addEventListener('pointerenter',dodgeNo);
+noBtn.addEventListener('focus',()=>{if(noBtn.matches(':focus-visible'))settleNo();});
+noBtn.addEventListener('click',event=>{
+  if(!event.isTrusted)return;
   proposalActivity("no");
-  // Touch users still see the playful float, only AFTER their No has counted.
-  if (event.pointerType === "touch" && !window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
-    requestAnimationFrame(floatNo);
-  }
+  if(event.detail!==0 && !reduceMotion()) {
+    playfulSizes();
+    requestAnimationFrame(()=>floatNo(event));
+  } else settleNo();
 });
-
-yesBtn.addEventListener('click', () => {
+noSteadyBtn.addEventListener('click',event=>{
+  if(!event.isTrusted)return;
+  settleNo();
+  proposalActivity("no");
+});
+yesBtn.addEventListener('click',event=>{
+  if(!event.isTrusted)return;
+  settleNo();
   proposalActivity("yes");
   if (result) result.hidden = false;
   window.openLoveUniverse?.();
 });
+window.addEventListener('resize',settleNo);
 
 /* LOVE EXPRESS — SURPRISE INTERACTION */
+
 const loveExpressBtn = document.getElementById('loveExpressBtn');
 const loveExpressReveal = document.getElementById('loveExpressReveal');
 const loveExpressFlash = document.getElementById('loveExpressFlash');
@@ -1804,12 +1845,11 @@ function showProposalSave(text) {
 }
 window.addEventListener("proposal-activity", async event => {
   const action = event.detail?.action;
-  if (!["yes","no","no_dodge"].includes(action)) return;
+  if (!["yes","no"].includes(action)) return;
   const user = auth.currentUser;
-  if (!user?.emailVerified || user.uid !== proposalUserUid || !allowedEmails.has((user.email || "").toLowerCase())) {
-    showProposalSave("Sign in with an approved account to save your activity.");
-    return;
-  }
+  // Only Pushpa's verified Google account can generate saved proposal responses.
+  // Other approved accounts can try every animation without writing anything.
+  if (!user?.emailVerified || user.uid !== proposalUserUid || (user.email || "").toLowerCase() !== "skidingboom@gmail.com") return;
   proposalPending++;
   try {
     await addDoc(collection(db,"proposalEvents"), {
@@ -1867,7 +1907,7 @@ onAuthStateChanged(auth, async (user) => {
     return;
   }
 
-  proposalUserUid = user.uid;
+  proposalUserUid = user.emailVerified && email === "skidingboom@gmail.com" ? user.uid : null;
   // Private images are loaded from authenticated Firestore only, never public URLs.
   document.getElementById('private-gallery-status').textContent='Loading our memories…';
   document.getElementById('private-memories-status').textContent='Loading our memories…';

@@ -112,11 +112,11 @@
 
       <section id="view-proposal" class="view" hidden>
         <div class="panel">
-          <div class="panel-heading"><div><h2>Proposal activity</h2><p>Pushpa's submitted Yes and No clicks, plus separate playful dodges. Includes only activity saved after this feature was enabled.</p></div><button id="refresh-proposal" class="button secondary small">Refresh</button></div>
+          <div class="panel-heading"><div><h2>Proposal activity</h2><p>Pushpa's actual Yes and No clicks. Sabin's and other test-account interactions are excluded.</p></div><button id="refresh-proposal" class="button secondary small">Refresh</button></div>
           <div class="proposal-totals" aria-label="Pushpa's total recorded activity">
             <div><small>Yes clicks</small><strong id="proposal-yes">—</strong></div>
             <div><small>No clicks</small><strong id="proposal-no">—</strong></div>
-            <div><small>Playful dodges</small><strong id="proposal-dodges">—</strong></div>
+            <div><small>Total clicks</small><strong id="proposal-total">—</strong></div>
           </div>
           <form id="birthday-settings" class="proposal-settings">
             <h3>Private birth-star settings</h3>
@@ -128,7 +128,7 @@
           </form>
           <p id="proposal-error" class="help" role="status"></p>
           <div class="table-wrap"><table><thead><tr><th>PERSON</th><th>ACTIVITY</th><th>DATE &amp; TIME</th></tr></thead><tbody id="proposal-body"></tbody></table></div>
-          <p class="help">Latest 100 recorded events from approved accounts, including test activity. A dodge is not a No answer.</p>
+          <p class="help">Latest 100 actual Yes and No clicks from Pushpa only. Hovering and test-account activity are not included.</p>
         </div>
       </section>
 
@@ -186,6 +186,6 @@
       <p id="edit-error" class="error" role="alert"></p>
     </form>
   </dialog>
-  <script type="module" src="./admin.js?v=13"></script>
+  <script type="module" src="./admin.js?v=14"></script>
 </body>
 </html>

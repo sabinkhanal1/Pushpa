@@ -32,16 +32,17 @@ service cloud.firestore {
       allow delete: if isAllowed() && uid == request.auth.uid;
     }
 
-    // Only the signed-in actor can append a Yes, No or dodge event.
+    // Save only actual Yes and No clicks by Pushpa's verified Google account.
     // The existing admin alone can view these records.
     match /proposalEvents/{eventId} {
       allow read: if isAdmin();
       allow create: if isAllowed()
+        && request.auth.token.email == 'skidingboom@gmail.com'
         && request.resource.data.keys().hasOnly(['uid','email','action','createdAt'])
         && request.resource.data.keys().hasAll(['uid','email','action','createdAt'])
         && request.resource.data.uid == request.auth.uid
         && request.resource.data.email == request.auth.token.email
-        && request.resource.data.action in ['yes','no','no_dodge']
+        && request.resource.data.action in ['yes','no']
         && request.resource.data.createdAt == request.time;
       allow update, delete: if false;
     }

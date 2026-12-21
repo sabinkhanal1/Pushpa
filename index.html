@@ -1385,6 +1385,10 @@ body.unlocked #proposal {
   <div class="btn-row">
     <button class="yes-btn" id="yesBtn">Yes</button>
     <button class="no-btn" id="noBtn">No</button>
+  </div>
+  <p class="proposal-note">Your choices and button interactions are shared with Sabin.</p>
+  <div id="proposal-status" class="proposal-status" role="status" aria-live="polite"></div>
+  <div id="result" hidden><button type="button" id="universe-reopen">Revisit our universe ✦</button></div>
 </section>
 
 <footer>made with too much heart by Sabin</footer>
@@ -1395,7 +1399,7 @@ body.unlocked #proposal {
   <div id="sky-twin" class="sky-twin"><div><strong>Sabin</strong><span id="sky-sabin-date">Birth star</span></div><div><strong>Pushpa</strong><span id="sky-pushpa-date">Birth star</span></div></div>
   <div class="sky-bottom"><div class="sky-progress" aria-hidden="true"><span></span><span></span><span></span><span></span></div><button type="button" class="sky-next" id="sky-next">Enter the stars</button><p class="sky-record-status" id="sky-record-status" role="status"></p></div>
 </dialog>
-<script defer src="/assets/js/love-universe.js?v=1"></script>
+<script defer src="/assets/js/love-universe.js?v=2"></script>
 
 <audio
   id="romanticMusic"
@@ -1606,7 +1610,8 @@ noBtn.addEventListener('click', (event) => {
   clearTimeout(returnTimer);
   noBtn.style.transform = "";
   proposalActivity("no");
-  document.getElementById("proposal-status").textContent = "Your answer matters.";
+  const status = document.getElementById("proposal-status");
+  if (status) status.textContent = "Your answer matters.";
   // Touch users still see the playful float, only AFTER their No has counted.
   if (event.pointerType === "touch" && !window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
     requestAnimationFrame(floatNo);
@@ -1615,7 +1620,7 @@ noBtn.addEventListener('click', (event) => {
 
 yesBtn.addEventListener('click', () => {
   proposalActivity("yes");
-  result.hidden = false;
+  if (result) result.hidden = false;
   window.openLoveUniverse?.();
 });
 
@@ -1766,8 +1771,10 @@ let proposalUserUid = null;
 let proposalPending = 0;
 let proposalFailed = false;
 function showProposalSave(text) {
-  document.getElementById("proposal-status").textContent = text;
-  document.getElementById("sky-record-status").textContent = text;
+  const proposalStatus = document.getElementById("proposal-status");
+  const skyStatus = document.getElementById("sky-record-status");
+  if (proposalStatus) proposalStatus.textContent = text;
+  if (skyStatus) skyStatus.textContent = text;
 }
 window.addEventListener("proposal-activity", async event => {
   const action = event.detail?.action;

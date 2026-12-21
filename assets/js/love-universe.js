@@ -182,7 +182,7 @@
   document.getElementById("sky-close").addEventListener("click",close);
   mute.addEventListener("click",()=>{audioMuted=!audioMuted;if(!audioMuted&&!audio)createSound();else if(!audioMuted)audio?.resume().catch(()=>{});updateMute();});
   next.addEventListener("click",()=>{if(stage===3){begun=performance.now();setStage(0,begun);}else setStage(stage+1);if(motion.matches) draw(performance.now());});
-  reopen.addEventListener("click",open);
+  reopen?.addEventListener("click",open);
   window.addEventListener("resize",()=>{if(dialog.open){resize();if(motion.matches)draw(performance.now());}});
   window.openLoveUniverse=open;
 })();

@@ -907,8 +907,8 @@
   .yes-grown{ font-size:clamp(1.05rem,4vw,1.3rem); padding:1rem clamp(1.1rem,5vw,2.1rem); }
   #proposal .no-btn{min-width:76px;min-height:44px;touch-action:manipulation;z-index:2}
   #proposal .yes-btn{min-height:44px;touch-action:manipulation}
-  #proposal .no-choice-link{margin-top:1.1rem;border:0;background:transparent;color:var(--rose);font:inherit;text-decoration:underline;text-underline-offset:3px;cursor:pointer;min-height:44px;padding:.3rem .6rem;}
-  #proposal .no-choice-link:focus-visible,#proposal button:focus-visible{outline:2px solid currentColor;outline-offset:4px;}
+
+  #proposal button:focus-visible{outline:2px solid currentColor;outline-offset:4px;}
   #proposal .no-btn:focus-visible{transform:none!important;transition:none!important}
 
   #result{
@@ -1404,7 +1404,6 @@ img[data-private-photo][hidden]{display:none!important}
     <button class="yes-btn" id="yesBtn">Yes</button>
     <button class="no-btn" id="noBtn">No</button>
   </div>
-  <button type="button" class="no-choice-link" id="noSteadyBtn">No, thanks</button>
   <div id="proposal-status" class="proposal-status" role="status" aria-live="polite"></div>
   <div id="result" hidden><button type="button" id="universe-reopen">Revisit our universe ✦</button></div>
 </section>
@@ -1597,16 +1596,14 @@ const io = new IntersectionObserver(entries => {
 
 revealEls.forEach(el => io.observe(el));
 
-// Every playful encounter can move No again. Actual Yes and No remain
-// available to mouse, touch and keyboard users; only actual clicks are saved.
+// No plays its animation after a real click, so both answers remain usable.
+// The animation can repeat indefinitely without blocking a response.
 const yesBtn = document.getElementById('yesBtn');
 const noBtn = document.getElementById('noBtn');
-const noSteadyBtn = document.getElementById('noSteadyBtn');
 const result = document.getElementById('result');
 const btnRow = document.querySelector('.btn-row');
 let dodges = 0;
 let returnTimer = 0;
-let lastHoverPoint = null;
 const reduceMotion = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 function proposalActivity(action) {
@@ -1633,7 +1630,7 @@ function floatNo(event) {
     tx=matrix.m41;ty=matrix.m42;
   }
   const base={left:box.left-tx,right:box.right-tx,top:box.top-ty,bottom:box.bottom-ty};
-  const yes= yesBtn.getBoundingClientRect(), steady=noSteadyBtn.getBoundingClientRect();
+  const yes=yesBtn.getBoundingClientRect();
   const margin=10, maxX=Math.min(125,btnRow.clientWidth*.44), maxY=100;
   const clamp=(n,min,max)=>Math.max(min,Math.min(max,n));
   const overlaps=(a,b)=>a.left < b.right+5 && a.right > b.left-5 && a.top < b.bottom+5 && a.bottom > b.top-5;
@@ -1642,7 +1639,7 @@ function floatNo(event) {
     const x=clamp(dx*maxX,margin-base.left,window.innerWidth-margin-base.right);
     const y=clamp(dy*maxY,margin-base.top,window.innerHeight-margin-base.bottom);
     const target={left:base.left+x,right:base.right+x,top:base.top+y,bottom:base.bottom+y};
-    if(Math.hypot(x-tx,y-ty)<22||overlaps(target,yes)||overlaps(target,steady))continue;
+    if(Math.hypot(x-tx,y-ty)<22||overlaps(target,yes))continue;
     const px=event?.clientX,py=event?.clientY;
     if(Number.isFinite(px)&&Number.isFinite(py)&&px>=target.left-8&&px<=target.right+8&&py>=target.top-8&&py<=target.bottom+8)continue;
     candidates.push([x,y]);
@@ -1653,19 +1650,6 @@ function floatNo(event) {
   clearTimeout(returnTimer);
   returnTimer=setTimeout(settleNo,650);
 }
-function dodgeNo(event) {
-  if(!event.isTrusted || event.pointerType==="touch" || reduceMotion() || noBtn.matches(':focus-visible'))return;
-  // Do not count stationary-pointer enter events triggered by the animation itself.
-  const point={x:event.clientX,y:event.clientY};
-  if(lastHoverPoint && Math.hypot(point.x-lastHoverPoint.x,point.y-lastHoverPoint.y)<5)return;
-  lastHoverPoint=point;
-  playfulSizes();
-  floatNo(event);
-}
-window.addEventListener('pointermove',event=>{
-  if(lastHoverPoint && Math.hypot(event.clientX-lastHoverPoint.x,event.clientY-lastHoverPoint.y)>=5) lastHoverPoint=null;
-},{passive:true});
-noBtn.addEventListener('pointerenter',dodgeNo);
 noBtn.addEventListener('focus',()=>{if(noBtn.matches(':focus-visible'))settleNo();});
 noBtn.addEventListener('click',event=>{
   if(!event.isTrusted)return;
@@ -1674,11 +1658,6 @@ noBtn.addEventListener('click',event=>{
     playfulSizes();
     requestAnimationFrame(()=>floatNo(event));
   } else settleNo();
-});
-noSteadyBtn.addEventListener('click',event=>{
-  if(!event.isTrusted)return;
-  settleNo();
-  proposalActivity("no");
 });
 yesBtn.addEventListener('click',event=>{
   if(!event.isTrusted)return;

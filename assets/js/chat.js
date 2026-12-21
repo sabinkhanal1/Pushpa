@@ -4,8 +4,10 @@ import {
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import {
   getFirestore, collection, doc, addDoc, setDoc, updateDoc, query, orderBy, limitToLast,
-  onSnapshot, serverTimestamp, runTransaction, FieldPath, deleteDoc
+  onSnapshot, serverTimestamp, runTransaction, FieldPath, deleteDoc, getDocFromServer
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+
+import { readPrivatePhoto } from "/assets/js/private-gallery.js?v=1";
 
 const firebaseConfig = {
   apiKey: "AIzaSyBmmjZPadQnPPrzsZEHcFQH1oAGzQ8TmDs",
@@ -311,6 +313,24 @@ let presenceWriteBlocked = false;
 let presenceWriting = false;
 let presenceSharing = true;
 let presenceRevision = 0;
+let partnerAvatarPhoto = "";
+
+// Custom avatars are retrieved only after approved Firebase authentication.
+async function loadPartnerAvatar(user) {
+  const revision = presenceRevision;
+  if (!user.emailVerified) return;
+  const role = userRole(user) === "pushpa" ? "sabin" : "pushpa";
+  try {
+    const record = await getDocFromServer(doc(db, "privateGallery", "chat-profile-" + role));
+    if (!record.exists() || record.data().placement !== "archive") return;
+    const photo = await readPrivatePhoto(db, record);
+    if (presenceRevision !== revision || presenceUser?.uid !== user.uid || auth.currentUser?.uid !== user.uid) return;
+    partnerAvatarPhoto = photo.image;
+    refreshPresenceHeader();
+  } catch (error) {
+    console.warn("Private chat profile photo unavailable; using the default avatar.");
+  }
+}
 
 function userRole(user) {
   const email = (user?.email || "").toLowerCase();
@@ -338,7 +358,7 @@ function refreshPresenceHeader() {
   avatar.querySelector("span").textContent = name[0];
   const img = avatar.querySelector("img");
   const other = presenceRows.find(row => row.role === targetRole);
-  const photo = validAvatar(other?.photoURL || "");
+  const photo = partnerAvatarPhoto || validAvatar(other?.photoURL || "");
   if (!photo) { img.hidden = true; img.removeAttribute("src"); }
   else if (img.getAttribute("src") !== photo) { img.src = photo; img.hidden = false; }
   const timestamp = other?.lastActive?.toMillis?.() || 0;
@@ -371,6 +391,7 @@ function startPresence(user) {
   refreshPresenceToggle();
   refreshPresenceHeader();
   document.getElementById("partner-avatar").querySelector("img").onerror = function(){ this.hidden = true; };
+  void loadPartnerAvatar(user);
   presenceUnsub = onSnapshot(collection(db, "chatPresence"), { includeMetadataChanges: true }, snapshot => {
     if (presenceUser?.uid !== user.uid) return;
     presenceReady = !snapshot.metadata.fromCache;
@@ -387,6 +408,10 @@ function stopPresence() {
   presenceUnsub?.(); presenceUnsub = null;
   clearInterval(presenceInterval); clearInterval(presenceClock);
   presenceRows = []; presenceReady = false; presenceUser = null;
+  partnerAvatarPhoto = "";
+  const avatarImg = document.getElementById("partner-avatar").querySelector("img");
+  avatarImg.hidden = true;
+  avatarImg.removeAttribute("src");
   presenceWriting = false;
 }
 document.addEventListener("visibilitychange", () => { if (!document.hidden) void sendPresenceHeartbeat(); });

@@ -137,7 +137,7 @@
           <div class="panel-heading"><div><h2>Us, so far · Private gallery</h2><p>Personal photos are stored in private Firebase. Approved accounts can view them; only your admin account can add photos.</p></div><button id="refresh-gallery" class="button secondary small">Refresh</button></div>
           <div class="gallery-import" hidden><button id="migrate-existing-gallery" type="button" disabled>Migration complete</button><p id="gallery-migration-status"></p></div>
           <form id="private-gallery-import" class="gallery-import">
-            <label for="gallery-package">Choose private photo package (.json)</label>
+            <label for="gallery-package">Choose private photo or chat profile package (.json)</label>
             <input id="gallery-package" type="file" accept=".json,application/json" required>
             <div id="gallery-package-preview" class="gallery-preview"></div>
             <button type="submit" class="button primary" id="gallery-import-submit" disabled>Save private photos</button>
@@ -186,6 +186,6 @@
       <p id="edit-error" class="error" role="alert"></p>
     </form>
   </dialog>
-  <script type="module" src="./admin.js?v=14"></script>
+  <script type="module" src="./admin.js?v=15"></script>
 </body>
 </html>

@@ -5,6 +5,186 @@ import {
   updateDoc, deleteDoc, where, getCountFromServer, setDoc, serverTimestamp, getDocsFromServer, writeBatch
 } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
 
+import { readPrivatePhoto, writePrivatePhoto, fetchOriginalPhoto } from '/assets/js/private-gallery.js?v=1';
+
+const existingPhotoManifest = [
+  {
+    "filename": "couple-outdoor-memory.jpeg",
+    "caption": "A memory together",
+    "position": 0,
+    "placement": "archive",
+    "size": 332275,
+    "gitSha": "c220a9d0f343037a10111302c9324bbcf04a4635"
+  },
+  {
+    "filename": "portrait-playful-pose.jpeg",
+    "caption": "A playful memory",
+    "position": 0,
+    "placement": "archive",
+    "size": 203008,
+    "gitSha": "763f5fd19b33a038c3958706dd61b6c1f2a92d1a"
+  },
+  {
+    "filename": "couple-garden-memory.png",
+    "caption": "Made for each other❤️",
+    "position": 0,
+    "placement": "gallery",
+    "size": 2710366,
+    "gitSha": "ac5fdb9cc9966ba044984773ba2d75f8e98cd908"
+  },
+  {
+    "filename": "couple-festive-hills.png",
+    "caption": "Couple ❤️🫶🎀🫂 ",
+    "position": 1,
+    "placement": "gallery",
+    "size": 2692743,
+    "gitSha": "2584f545f5ab20ec39c578ccc96ca4d023c39e91"
+  },
+  {
+    "filename": "couple-rainy-day.jpeg",
+    "caption": "School Days❤️",
+    "position": 2,
+    "placement": "gallery",
+    "size": 206004,
+    "gitSha": "dd578cabf04ca5cd36c987a51cbc7cc284a23bff"
+  },
+  {
+    "filename": "couple-sunset-memory.png",
+    "caption": "I want to make this dream into real ❤️🫶🎀🫂 ",
+    "position": 3,
+    "placement": "gallery",
+    "size": 2323920,
+    "gitSha": "10f7752edb138d4c621d37b09ac6e45eeb154c75"
+  },
+  {
+    "filename": "portrait-red-outfit.png",
+    "caption": "My Favorite ❤️🫶🎀",
+    "position": 4,
+    "placement": "gallery",
+    "size": 1224485,
+    "gitSha": "b64ebf558e4a2af4089ea03bae0cff7671728a8e"
+  },
+  {
+    "filename": "portrait-pink-dress.jpeg",
+    "caption": "My Pretty Girl 🥹❤️",
+    "position": 5,
+    "placement": "gallery",
+    "size": 82380,
+    "gitSha": "6b797d7ac148d87572f09ab43cc3f76b69dfc89b"
+  },
+  {
+    "filename": "portrait-pink-dress-full.jpeg",
+    "caption": "Can't stop smiling here",
+    "position": 6,
+    "placement": "gallery",
+    "size": 87952,
+    "gitSha": "f9c1e972bc21f046e464c7dfdee239677ca774e7"
+  },
+  {
+    "filename": "portrait-maroon-outfit.jpeg",
+    "caption": "My Beautiful Angel 🪽",
+    "position": 7,
+    "placement": "gallery",
+    "size": 163536,
+    "gitSha": "017afefc502f5696058ec057123706a3ee407056"
+  },
+  {
+    "filename": "portrait-maroon-smile.jpeg",
+    "caption": "Mesmerizing 😍",
+    "position": 8,
+    "placement": "gallery",
+    "size": 185843,
+    "gitSha": "895455667fcca2c19e036421be2c243c9eee75fd"
+  },
+  {
+    "filename": "portrait-red-sari-smile.jpeg",
+    "caption": "Adorable 🧸",
+    "position": 9,
+    "placement": "gallery",
+    "size": 220105,
+    "gitSha": "93cfd98181c98c670bfcb156f44da2b0b6530cdd"
+  },
+  {
+    "filename": "portrait-flower-hair.jpeg",
+    "caption": "Sweetheart 💕",
+    "position": 10,
+    "placement": "gallery",
+    "size": 211100,
+    "gitSha": "8c0906b3558f26a61f8d2a92873c6c52ea36180b"
+  },
+  {
+    "filename": "portrait-red-sari.jpeg",
+    "caption": "Cutie with a Killer Smile 🫠",
+    "position": 11,
+    "placement": "gallery",
+    "size": 215056,
+    "gitSha": "16251c76aaff8ed759a46dadb616008a1c8c0ca8"
+  },
+  {
+    "filename": "memory-video-call-portrait.png",
+    "caption": "Sometimes I stare at your pictures, smile for a moment, freeze for a moment,and then miss you a little harder.",
+    "position": 12,
+    "placement": "gallery",
+    "size": 2144854,
+    "gitSha": "9a443968015024a8e16fd47b28bb84797adb3551"
+  },
+  {
+    "filename": "memory-video-call-02.jpg",
+    "caption": "Long Distance Call 🥹❤️",
+    "position": 13,
+    "placement": "gallery",
+    "size": 339837,
+    "gitSha": "d1b9a96f15e154a89f569d5036c4020c31f82580"
+  },
+  {
+    "filename": "memory-video-call-01.jpg",
+    "caption": "Our First Video Call ❤️",
+    "position": 14,
+    "placement": "gallery",
+    "size": 385698,
+    "gitSha": "f4c1233354562569fb921d61ae5aaf06a75b5e5e"
+  },
+  {
+    "filename": "memory-chat-desktop-01.jpg",
+    "caption": "Our special memory 1",
+    "position": 0,
+    "placement": "loveExpress",
+    "size": 430400,
+    "gitSha": "334a57f38c487998052b562c2576f19aa2b6184e"
+  },
+  {
+    "filename": "memory-chat-desktop-02.jpg",
+    "caption": "Our special memory 2",
+    "position": 1,
+    "placement": "loveExpress",
+    "size": 457227,
+    "gitSha": "25e5c645ad2262750d5525b1d0b2db35d31aef0a"
+  },
+  {
+    "filename": "memory-chat-desktop-04.jpg",
+    "caption": "Our special memory 4",
+    "position": 2,
+    "placement": "loveExpress",
+    "size": 450877,
+    "gitSha": "85c1ad3c37d826da4aa9abd30eed25329e090e76"
+  },
+  {
+    "filename": "memory-chat-message.jpg",
+    "caption": "Our special memory 5",
+    "position": 3,
+    "placement": "loveExpress",
+    "size": 670742,
+    "gitSha": "5ea006abe0f43286ff14f345157b16a0b20fa1d5"
+  },
+  {
+    "filename": "memory-chat-mobile.jpeg",
+    "caption": "Our special memory 6",
+    "position": 4,
+    "placement": "loveExpress",
+    "size": 87772,
+    "gitSha": "190ad4f014798e98a8297238d2b3e9ae9a7849d1"
+  }
+];
 const firebaseConfig = {
   apiKey: 'AIzaSyBmmjZPadQnPPrzsZEHcFQH1oAGzQ8TmDs',
   authDomain: 'love-express-9dc2d.firebaseapp.com',
@@ -175,6 +355,7 @@ function clearPrivateGalleryImport() {
   el('gallery-saved').replaceChildren();
   el('gallery-import-submit').disabled = true;
   el('gallery-status').textContent = '';
+  el('gallery-migration-status').textContent = '';
 }
 function validatePhotoPackage(value) {
   if (value?.version !== 1 || !Array.isArray(value.photos) || value.photos.length < 1 || value.photos.length > 20) throw Error('Choose a valid private photo package (1–20 photos).');
@@ -187,7 +368,7 @@ function validatePhotoPackage(value) {
     const bytes = atob(photo.image.slice('data:image/webp;base64,'.length));
     if (bytes.slice(0,4) !== 'RIFF' || bytes.slice(8,12) !== 'WEBP') throw Error('Only real WebP images are supported.');
     names.add(photo.filename);
-    return {filename:photo.filename,caption:photo.caption.trim(),position:photo.position,image:photo.image};
+    return {filename:photo.filename,caption:photo.caption.trim(),position:photo.position+15,placement:'gallery',source:'upload',image:photo.image};
   });
 }
 function galleryCard(photo) {
@@ -205,8 +386,12 @@ async function loadPrivateGallery() {
   try {
     const result = await getDocsFromServer(collection(db,'privateGallery'));
     if (!galleryAdmin() || state.user.uid !== uid) return;
-    const photos = result.docs.map(record=>record.data()).sort((a,b)=>a.position-b.position || a.filename.localeCompare(b.filename));
-    list.replaceChildren(make('p','help',photos.length+' private photos saved.'));
+    const results=await Promise.allSettled(result.docs.map(record=>readPrivatePhoto(db,record)));
+    if(!galleryAdmin()||state.user.uid!==uid)return;
+    const photos=results.filter(r=>r.status==='fulfilled').map(r=>r.value)
+      .sort((a,b)=>a.placement.localeCompare(b.placement)||a.position-b.position||a.filename.localeCompare(b.filename));
+    const verifiedExisting=existingPhotoManifest.filter(item=>photos.some(photo=>photo.filename===item.filename&&photo.gitSha===item.gitSha&&photo.placement===item.placement)).length;
+    list.replaceChildren(make('p','help',photos.length+' verified private photos saved. '+verifiedExisting+'/22 existing originals verified.'+(results.length>photos.length?' '+(results.length-photos.length)+' could not be verified.':'')));
     for (const photo of photos) list.append(galleryCard(photo));
   } catch(error){ if(galleryAdmin() && state.user.uid===uid) list.replaceChildren(make('p','help',explain(error))); }
 }
@@ -235,9 +420,11 @@ el('private-gallery-import').addEventListener('submit',async event=>{
   el('gallery-import-submit').disabled=true;el('gallery-package').disabled=true;
   el('gallery-status').textContent='Saving private photos…';
   try {
-    const batch=writeBatch(db);
-    for(const photo of photos) batch.set(doc(db,'privateGallery',photo.filename.slice(0,-5)),{...photo,updatedAt:serverTimestamp()});
-    await batch.commit();
+    for(const [i,photo] of photos.entries()){
+      if(!galleryAdmin()||state.user.uid!==uid)throw Error('Admin session ended.');
+      el('gallery-status').textContent='Saving photo '+(i+1)+' of '+photos.length+'…';
+      await writePrivatePhoto(db,photo);
+    }
     if(galleryAdmin() && state.user.uid===uid){
       el('gallery-status').textContent=photos.length+' private photos saved successfully.';
       stagedGallery=[];el('gallery-package').value='';el('gallery-package-preview').replaceChildren();
@@ -247,6 +434,32 @@ el('private-gallery-import').addEventListener('submit',async event=>{
   finally{galleryImportBusy=false;el('gallery-package').disabled=false;el('gallery-import-submit').disabled=!stagedGallery.length || !galleryAdmin();}
 });
 el('refresh-gallery').addEventListener('click',()=>loadPrivateGallery());
+el('migrate-existing-gallery').addEventListener('click', async()=>{
+  if(!galleryAdmin()||galleryImportBusy)return;
+  if(!window.confirm('Copy all 22 existing public photos into the private gallery? This does not yet remove the public copies.'))return;
+  galleryImportBusy=true;
+  const uid=state.user.uid,button=el('migrate-existing-gallery'),status=el('gallery-migration-status');
+  button.disabled=true;el('gallery-import-submit').disabled=true;el('gallery-package').disabled=true;
+  let completed=0;
+  try {
+    for(const item of existingPhotoManifest){
+      if(!galleryAdmin()||state.user.uid!==uid)throw Error('Admin session ended.');
+      status.textContent='Verifying and copying '+(completed+1)+' of '+existingPhotoManifest.length+': '+item.filename;
+      const photo=await fetchOriginalPhoto(item);
+      await writePrivatePhoto(db,photo);
+      completed++;
+    }
+    if(galleryAdmin()&&state.user.uid===uid){
+      status.textContent=completed+'/22 original photos copied and byte-verified. Public copies still need to be removed.';
+      await loadPrivateGallery();
+    }
+  } catch(error){
+    if(galleryAdmin()&&state.user.uid===uid)status.textContent=completed+'/22 copied. '+explain(error)+' Retry safely when ready.';
+  } finally{
+    galleryImportBusy=false;button.disabled=false;el('gallery-package').disabled=false;
+    el('gallery-import-submit').disabled=!stagedGallery.length||!galleryAdmin();
+  }
+});
 
 function switchView(name) {
   document.querySelectorAll('.tab').forEach((tab) => tab.classList.toggle('active', tab.dataset.view === name));

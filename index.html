@@ -1702,6 +1702,7 @@ import {
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 
 import { doc, getDocFromServer, getDocsFromServer, getFirestore, collection, addDoc, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+import { readPrivatePhoto } from "/assets/js/private-gallery.js?v=1";
 
 const firebaseConfig = {
   apiKey: "AIzaSyBmmjZPadQnPPrzsZEHcFQH1oAGzQ8TmDs",
@@ -1868,12 +1869,16 @@ onAuthStateChanged(auth, async (user) => {
 
   proposalUserUid = user.uid;
   // Private images are loaded from authenticated Firestore only, never public URLs.
-  getDocsFromServer(collection(db, "privateGallery")).then(snapshot => {
+  getDocsFromServer(collection(db, "privateGallery")).then(async snapshot => {
+    // Existing public photos remain in their places until the owner completes the migration.
+    const records = snapshot.docs.filter(record => {
+      const photo=record.data();
+      return photo.source === "upload" && photo.placement === "gallery" || typeof photo.image === "string";
+    });
+    const results = await Promise.allSettled(records.map(record => readPrivatePhoto(db,record)));
     if (galleryGeneration !== galleryAuthGeneration || auth.currentUser?.uid !== user.uid) return;
-    const photos = snapshot.docs.map(record => record.data()).filter(photo =>
-      typeof photo.caption === "string" && typeof photo.image === "string" &&
-      photo.image.startsWith("data:image/webp;base64,") && Number.isInteger(photo.position)
-    ).sort((a,b) => a.position - b.position || a.filename.localeCompare(b.filename));
+    const photos=results.filter(result=>result.status==="fulfilled").map(result=>result.value)
+      .sort((a,b)=>a.position-b.position||a.filename.localeCompare(b.filename));
     window.renderPrivateGallery?.(photos);
   }).catch(error => console.warn("Private gallery could not be loaded:", error.code));
   // Birth dates are private settings, never hardcoded in the public Git repository.

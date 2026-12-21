@@ -61,25 +61,49 @@ service cloud.firestore {
       allow delete: if isAdmin() && setting == 'constellations';
     }
 
-    // Access-controlled private gallery photos. No public image URLs are created.
+    // Private photos: approved accounts can read; only the verified owner can write.
     match /privateGallery/{photoId} {
       allow read: if isAllowed();
       allow create, update: if isAdmin()
-        && request.resource.data.keys().hasOnly(['filename','caption','image','position','updatedAt'])
-        && request.resource.data.keys().hasAll(['filename','caption','image','position','updatedAt'])
+        && request.resource.data.keys().hasOnly(['filename','caption','position','placement','source','mime','byteLength','partCount','gitSha','updatedAt'])
+        && request.resource.data.keys().hasAll(['filename','caption','position','placement','source','mime','byteLength','partCount','gitSha','updatedAt'])
         && photoId.matches('^[a-z0-9][a-z0-9-]{0,75}$')
-        && request.resource.data.filename == photoId + '.webp'
+        && request.resource.data.filename in [photoId + '.webp', photoId + '.png', photoId + '.jpg', photoId + '.jpeg']
         && request.resource.data.caption is string
         && request.resource.data.caption.size() > 0
         && request.resource.data.caption.size() <= 180
-        && request.resource.data.image is string
-        && request.resource.data.image.size() <= 900000
-        && request.resource.data.image.matches('^data:image/webp;base64,.*$')
         && request.resource.data.position is int
         && request.resource.data.position >= 0
         && request.resource.data.position <= 10000
+        && request.resource.data.placement in ['gallery','loveExpress','archive']
+        && request.resource.data.source in ['existing','upload']
+        && request.resource.data.mime in ['image/webp','image/jpeg','image/png']
+        && request.resource.data.byteLength is int
+        && request.resource.data.byteLength > 0
+        && request.resource.data.byteLength <= 5000000
+        && request.resource.data.partCount is int
+        && request.resource.data.partCount >= 1
+        && request.resource.data.partCount <= 12
+        && request.resource.data.gitSha is string
+        && request.resource.data.gitSha.matches('^[a-f0-9]{40}$')
         && request.resource.data.updatedAt == request.time;
       allow delete: if isAdmin();
+
+      match /parts/{partId} {
+        allow read: if isAllowed();
+        allow create, update: if isAdmin()
+          && partId.matches('^[0-9]{1,2}$')
+          && request.resource.data.keys().hasOnly(['index','data','updatedAt'])
+          && request.resource.data.keys().hasAll(['index','data','updatedAt'])
+          && request.resource.data.index is int
+          && request.resource.data.index >= 0
+          && request.resource.data.index < 12
+          && request.resource.data.data is string
+          && request.resource.data.data.size() > 0
+          && request.resource.data.data.size() <= 600000
+          && request.resource.data.updatedAt == request.time;
+        allow delete: if isAdmin();
+      }
     }
 
     match /messages/{msg} {

@@ -27,13 +27,52 @@ function validateBytes(bytes,mime) {
   if (mime==='image/webp' && raw.slice(0,4)==='RIFF' && raw.slice(8,12)==='WEBP') return;
   throw Error('Image type does not match the file.');
 }
-export async function readPrivatePhoto(db, record) {
+// Fetch one verified part at a time instead of waiting for a large Firestore
+// streaming query. Keep the SDK path for legacy IDs and unsupported networks.
+async function downloadParts(db, record, user, count) {
+  const project = db.app.options.projectId;
+  if (!/^[a-z0-9-]+$/.test(record.id)) throw Error('Unsupported photo ID');
+  const root = 'https://firestore.googleapis.com/v1/projects/' + encodeURIComponent(project)
+    + '/databases/(default)/documents/privateGallery/' + record.id + '/parts/';
+  const parts = [];
+  for (let index = 0; index < count; index++) {
+    if (!user.isCurrent()) throw Error('Gallery closed');
+    const token = await user.account.getIdToken();
+    if (!user.isCurrent()) throw Error('Gallery closed');
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 12000);
+    try {
+      const response = await fetch(root + index, {
+        headers:{Authorization:'Bearer ' + token}, redirect:'error',
+        signal:controller.signal, cache:'no-store', credentials:'omit'
+      });
+      if (!response.ok) throw Error('Image part HTTP ' + response.status);
+      const {fields} = await response.json();
+      parts.push({index:Number(fields.index.integerValue),data:fields.data.stringValue});
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+  return parts;
+}
+export async function readPrivatePhoto(db, record, session) {
   const p=record.data();
   // Backward compatible with any photo imported using the first gallery UI.
   if(typeof p.image==='string' && p.image.startsWith('data:image/webp;base64,')) return {...p,placement:'gallery',source:'upload'};
   if(!mimeFor(p.filename)||mimeFor(p.filename)!==p.mime||!Number.isInteger(p.partCount)||p.partCount<1||p.partCount>12) throw Error('Invalid private photo metadata.');
-  const snapshot=await getDocsFromServer(collection(db,'privateGallery',record.id,'parts'));
-  const parts=snapshot.docs.map(d=>d.data()).sort((a,b)=>a.index-b.index);
+  let parts;
+  if (session) {
+    try {
+      parts=await downloadParts(db,record,session,p.partCount);
+    } catch (error) {
+      if (!session.isCurrent()) throw error;
+      // The SDK still enforces the same account's Firestore read rules.
+    }
+  }
+  if (!parts) {
+    const snapshot=await getDocsFromServer(collection(db,'privateGallery',record.id,'parts'));
+    parts=snapshot.docs.map(d=>d.data()).sort((a,b)=>a.index-b.index);
+  }
   if(parts.length!==p.partCount||parts.some((part,i)=>part.index!==i||typeof part.data!=='string')) throw Error('Private photo parts are incomplete.');
   const data=parts.map(part=>part.data).join('');
   const bytes=bytesFromBase64(data);

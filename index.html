@@ -1264,7 +1264,9 @@ body.unlocked #proposal {
 }
 .lx-note { margin-top: 14px; font-size: 14px; opacity: 0.75; }
 
-img[data-private-photo][hidden]{display:none!important}
+img[data-private-photo][hidden],.polaroid .frame img[hidden]{display:none!important}
+.photo-retry{cursor:pointer;border:1px solid currentColor;border-radius:20px;padding:8px 14px;background:white;color:#a61e4d;font:inherit;font-weight:bold}
+.polaroid .frame > span{flex-direction:column;gap:8px;text-align:center;color:#862047}
 #private-gallery-status,#private-memories-status{font-size:.92rem;text-align:center}
 </style>
 <link rel="stylesheet" href="/assets/css/love-universe.css?v=1">
@@ -1530,7 +1532,11 @@ function addPolaroid(p, isPrivate = false) {
   };
 
   frame.appendChild(img);
-  img.src = p.src;
+  if (p.src) img.src = p.src;
+  else {
+    img.hidden = true;
+    placeholder.style.fontSize = '.95rem';
+  }
 
   const cap = document.createElement('span');
   cap.className = 'cap';
@@ -1539,6 +1545,7 @@ function addPolaroid(p, isPrivate = false) {
   card.appendChild(frame);
   card.appendChild(cap);
   polaroidWrap.appendChild(card);
+  return {card, img, placeholder};
 }
 window.clearPrivateGallery = () => {
   document.getElementById('private-gallery-status').textContent='';
@@ -1553,21 +1560,6 @@ window.clearPrivateGallery = () => {
     card.remove();
   });
 };
-window.renderPrivateGallery = photos => {
-  window.clearPrivateGallery();
-  const gallery=photos.filter(photo=>photo.placement==='gallery');
-  const memories=new Map(photos.filter(photo=>photo.placement==='loveExpress').map(photo=>[photo.filename,photo.image]));
-  for (const photo of gallery) addPolaroid({src:photo.image,caption:photo.caption},true);
-  document.querySelectorAll('img[data-private-photo]').forEach(img=>{
-    const src=memories.get(img.dataset.privatePhoto);
-    if(src){img.src=src;img.hidden=false;}
-  });
-  document.getElementById('private-gallery-status').textContent=gallery.length<22?'Some photos could not be loaded. Please refresh to try again.':'';
-  document.getElementById('private-memories-status').textContent=memories.size<5?'Some memories could not be loaded. Please refresh to try again.':'';
-};
-window.clearPrivateGallery();
-
-
 // build reasons
 const reasonList = document.getElementById('reasonList');
 CONFIG.reasons.forEach(r => {
@@ -1847,8 +1839,162 @@ window.addEventListener("proposal-activity", async event => {
 });
 
 let galleryAuthGeneration = 0;
+let photoObserver;
+function retryPhoto(target, message, retry) {
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = 'photo-retry';
+  button.textContent = 'Try again';
+  button.onclick = retry;
+  target.replaceChildren(message + ' ', button);
+}
+
+// A stalled Firestore read must not block other photos or overwrite a later retry.
+async function galleryRead(request) {
+  let timer;
+  try {
+    return await Promise.race([
+      request,
+      new Promise((_, reject) => {
+        timer = setTimeout(() => reject(new Error('Photo request timed out')), 20000);
+      })
+    ]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function startGallery(user, generation) {
+  const current = () => generation === galleryAuthGeneration && auth.currentUser?.uid === user.uid;
+  if (!current()) return;
+  photoObserver?.disconnect();
+  window.clearPrivateGallery();
+  const status = document.getElementById('private-gallery-status');
+  const memories = document.getElementById('private-memories-status');
+  const retryList = () => {
+    if (current()) startGallery(user, ++galleryAuthGeneration);
+  };
+  status.textContent = memories.textContent = 'Loading our memories…';
+  let records;
+  try {
+    const snapshot = await galleryRead(getDocsFromServer(collection(db, 'privateGallery')));
+    if (!current()) return;
+    records = snapshot.docs.map(record => ({record, info:record.data()}));
+  } catch (error) {
+    if (!current()) return;
+    console.warn('Gallery list failed:', error.code || error.message);
+    retryPhoto(status, 'Couldn’t load the photos.', retryList);
+    retryPhoto(memories, 'Couldn’t load the memories.', retryList);
+    return;
+  }
+
+  // Reserve each position before fetching its bytes. Only start nearby photos.
+  const cards = records.filter(({info}) => info.placement === 'gallery' ||
+      (info.placement !== 'loveExpress' && typeof info.image === 'string'))
+    .sort((a,b) => a.info.position - b.info.position || a.record.id.localeCompare(b.record.id));
+  const queue = [];
+  let active = 0;
+  function enqueue(task) {
+    queue.push(task);
+    pump();
+  }
+  function pump() {
+    while (current() && active < 3 && queue.length) {
+      active++;
+      queue.shift()().finally(() => { active--; pump(); });
+    }
+  }
+
+  const pending = new Map();
+  photoObserver = new IntersectionObserver(entries => {
+    if (!current()) return;
+    for (const entry of entries) {
+      if (!entry.isIntersecting) continue;
+      photoObserver.unobserve(entry.target);
+      pending.get(entry.target)?.();
+      pending.delete(entry.target);
+    }
+  }, {rootMargin:'650px 0px'});
+
+  status.textContent = '';
+  if (cards.length < 22) retryPhoto(status, 'Some photos are missing.', retryList);
+  cards.forEach(({record, info}, index) => {
+    const {card, img, placeholder} = addPolaroid({caption:String(info.caption || '')}, true);
+    const failed = () => {
+      if (!current()) return;
+      img.hidden = true;
+      img.removeAttribute('src');
+      retryPhoto(placeholder, 'Photo unavailable.', load);
+    };
+    const load = () => {
+      if (!current()) return;
+      placeholder.textContent = 'Loading…';
+      enqueue(async () => {
+        try {
+          const photo = await galleryRead(readPrivatePhoto(db, record));
+          if (!current()) return;
+          img.onerror = failed;
+          img.hidden = false;
+          img.src = photo.image;
+        } catch (error) {
+          if (!current()) return;
+          console.warn('Photo failed:', error.code || error.message);
+          failed();
+        }
+      });
+    };
+    if (index < 3) load();
+    else {
+      pending.set(card, load);
+      photoObserver.observe(card);
+    }
+  });
+
+  // Love Express stays private and downloads only when opened.
+  const slots = [...document.querySelectorAll('img[data-private-photo]')];
+  const byName = new Map(records.filter(({info}) => info.placement === 'loveExpress')
+    .map(({info,record}) => [info.filename,record]));
+  function loadMemories() {
+    if (!current()) return;
+    const names = [...new Set(slots.filter(img => img.hidden).map(img => img.dataset.privatePhoto))];
+    let remaining = names.length;
+    const missing = names.some(name => !byName.has(name));
+    memories.textContent = remaining ? 'Loading our memories…' : '';
+    for (const name of names) {
+      enqueue(async () => {
+        try {
+          const record = byName.get(name);
+          if (!record) throw new Error('Memory unavailable');
+          const photo = await galleryRead(readPrivatePhoto(db, record));
+          if (!current()) return;
+          for (const img of slots) {
+            if (img.dataset.privatePhoto !== name) continue;
+            img.src = photo.image;
+            img.hidden = false;
+          }
+        } catch (error) {
+          if (current()) console.warn('Memory failed:', error.code || error.message);
+        } finally {
+          if (current() && --remaining === 0) {
+            memories.textContent = '';
+            if (slots.some(img => img.hidden)) {
+              retryPhoto(memories, 'Some memories are unavailable.', missing ? retryList : loadMemories);
+            }
+          }
+        }
+      });
+    }
+  }
+  if (document.getElementById('loveExpressReveal').hidden) {
+    pending.set(memories, loadMemories);
+    photoObserver.observe(memories);
+  } else loadMemories();
+}
+
 onAuthStateChanged(auth, async (user) => {
   const galleryGeneration = ++galleryAuthGeneration;
+  photoObserver?.disconnect();
+  photoObserver = null;
   window.clearPrivateGallery?.();
   proposalUserUid = null;
   window.loveUniverseConfig = null;
@@ -1888,24 +2034,7 @@ onAuthStateChanged(auth, async (user) => {
 
   proposalUserUid = user.emailVerified && email === "skidingboom@gmail.com" ? user.uid : null;
   // Private images are loaded from authenticated Firestore only, never public URLs.
-  document.getElementById('private-gallery-status').textContent='Loading our memories…';
-  document.getElementById('private-memories-status').textContent='Loading our memories…';
-  getDocsFromServer(collection(db, "privateGallery")).then(async snapshot => {
-    const records = snapshot.docs.filter(record => {
-      const photo=record.data();
-      return photo.placement === "gallery" || photo.placement === "loveExpress" || typeof photo.image === "string";
-    });
-    const results = await Promise.allSettled(records.map(record => readPrivatePhoto(db,record)));
-    if (galleryGeneration !== galleryAuthGeneration || auth.currentUser?.uid !== user.uid) return;
-    const photos=results.filter(result=>result.status==="fulfilled").map(result=>result.value)
-      .sort((a,b)=>a.position-b.position||a.filename.localeCompare(b.filename));
-    window.renderPrivateGallery?.(photos);
-  }).catch(error => {
-    if(galleryGeneration!==galleryAuthGeneration || auth.currentUser?.uid!==user.uid)return;
-    document.getElementById('private-gallery-status').textContent='Our photos are unavailable. Please refresh and try again.';
-    document.getElementById('private-memories-status').textContent='Our memories are unavailable. Please refresh and try again.';
-    console.warn("Private gallery could not be loaded:", error.code);
-  });
+  startGallery(user, galleryGeneration);
   // Birth dates are private settings, never hardcoded in the public Git repository.
   // The experience still works generically if settings have not yet been saved.
   getDocFromServer(doc(db, "proposalSettings", "constellations")).then(snapshot => {

@@ -1714,7 +1714,7 @@ import {
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 
 import { doc, getDocFromServer, getDocsFromServer, getFirestore, collection, addDoc, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
-import { readPrivatePhoto } from "/assets/js/private-gallery.js?v=1";
+import { readPrivatePhoto, writePrivatePhoto } from "/assets/js/private-gallery.js?v=2";
 
 const firebaseConfig = {
   apiKey: "AIzaSyBmmjZPadQnPPrzsZEHcFQH1oAGzQ8TmDs",
@@ -1850,13 +1850,13 @@ function retryPhoto(target, message, retry) {
 }
 
 // A stalled Firestore read must not block other photos or overwrite a later retry.
-async function galleryRead(request) {
+async function galleryRead(request, timeout = 20000) {
   let timer;
   try {
     return await Promise.race([
       request,
       new Promise((_, reject) => {
-        timer = setTimeout(() => reject(new Error('Photo request timed out')), 20000);
+        timer = setTimeout(() => reject(new Error('Photo request timed out')), timeout);
       })
     ]);
   } finally {
@@ -1892,6 +1892,94 @@ async function startGallery(user, generation) {
   const cards = records.filter(({info}) => info.placement === 'gallery' ||
       (info.placement !== 'loveExpress' && typeof info.image === 'string'))
     .sort((a,b) => a.info.position - b.info.position || a.record.id.localeCompare(b.record.id));
+  async function getImage(record) {
+    const info = record.data();
+    // Allow time for each part of a larger original. A retry never replaces
+    // the current card with a late result from an earlier attempt.
+    const timeout = Math.min(120000, 25000 + 12000 * (info.partCount || 1));
+    const deadline = Date.now() + timeout;
+    return galleryRead(readPrivatePhoto(db, record, {
+      account:user, isCurrent:() => current() && Date.now() < deadline
+    }), timeout);
+  }
+  // Previews have a separate archive ID tied to the exact original bytes.
+  const previewId = info => 'preview-v1-' + info.gitSha;
+  const byId = new Map(records.map(item => [item.record.id, item]));
+  async function displayImage(record) {
+    const preview = byId.get(previewId(record.data()));
+    if (preview?.info.placement === 'archive' && preview.info.mime === 'image/webp') {
+      try {
+        return await getImage(preview.record);
+      } catch (error) {
+        if (!current()) throw error;
+        console.warn('Preview unavailable, loading original.');
+      }
+    }
+    return getImage(record);
+  }
+
+  // This owner-only action is always explicit. It never writes to the original ID.
+  document.getElementById('photo-tools')?.remove();
+  const missing = records.filter(({info}) =>
+    ['gallery','loveExpress'].includes(info.placement) &&
+    /^[a-f0-9]{40}$/.test(info.gitSha) && !byId.has(previewId(info)));
+  if (missing.length && user.emailVerified && user.email.toLowerCase() === 'sabinkhanal809@gmail.com') {
+    const tools = document.createElement('details');
+    tools.id = 'photo-tools';
+    tools.className = 'proposal-privacy';
+    const title = document.createElement('summary');
+    title.textContent = 'Photo tools';
+    const note = document.createElement('p');
+    note.setAttribute('role','status');
+    note.textContent = 'Save small WebP copies in the private gallery for faster loading. Originals stay unchanged.';
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'photo-retry';
+    button.textContent = 'Create ' + missing.length + ' private previews';
+    tools.append(title,note,button);
+    document.querySelector('footer').appendChild(tools);
+    button.onclick = async () => {
+      if (!current() || button.disabled) return;
+      button.disabled = true;
+      let saved = 0, bytes = 0;
+      for (const {record,info} of missing) {
+        if (!current()) return;
+        note.textContent = 'Creating private previews… ' + saved + ' of ' + missing.length + ' saved';
+        try {
+          const id = previewId(info);
+          const previewRef = doc(db,'privateGallery',id);
+          const existing = await getDocFromServer(previewRef);
+          if (existing.exists()) continue;
+          const original = await getImage(record);
+          if (!current()) return;
+          const img = new Image();
+          img.src = original.image;
+          await img.decode();
+          const maxSide = info.placement === 'gallery' ? 520 : 1280;
+          const scale = Math.min(1, maxSide / Math.max(img.naturalWidth, img.naturalHeight));
+          const canvas = document.createElement('canvas');
+          canvas.width = Math.max(1, Math.round(img.naturalWidth * scale));
+          canvas.height = Math.max(1, Math.round(img.naturalHeight * scale));
+          canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
+          const image = canvas.toDataURL('image/webp', 0.83);
+          canvas.width = canvas.height = 1;
+          if (!current()) return;
+          if (!image.startsWith('data:image/webp;base64,')) throw Error('WebP unavailable');
+          await writePrivatePhoto(db,{filename:id+'.webp', placement:'archive', source:'upload',
+            position:info.position, caption:'Private preview', image});
+          saved++;
+          bytes += image.length;
+        } catch (error) {
+          if (!current()) return;
+          console.warn('Preview creation failed:',error.code || error.message);
+        }
+      }
+      if (!current()) return;
+      note.textContent = saved + ' of ' + missing.length + ' previews saved and verified (' +
+        (bytes/1000000).toFixed(2) + ' MB encoded). Reload to use them.';
+      button.hidden = true;
+    };
+  }
   const queue = [];
   let active = 0;
   function enqueue(task) {
@@ -1929,9 +2017,10 @@ async function startGallery(user, generation) {
     const load = () => {
       if (!current()) return;
       placeholder.textContent = 'Loading…';
+      img.loading = 'eager';
       enqueue(async () => {
         try {
-          const photo = await galleryRead(readPrivatePhoto(db, record));
+          const photo = await displayImage(record);
           if (!current()) return;
           img.onerror = failed;
           img.hidden = false;
@@ -1965,7 +2054,7 @@ async function startGallery(user, generation) {
         try {
           const record = byName.get(name);
           if (!record) throw new Error('Memory unavailable');
-          const photo = await galleryRead(readPrivatePhoto(db, record));
+          const photo = await displayImage(record);
           if (!current()) return;
           for (const img of slots) {
             if (img.dataset.privatePhoto !== name) continue;
@@ -1992,6 +2081,7 @@ async function startGallery(user, generation) {
 }
 
 onAuthStateChanged(auth, async (user) => {
+  document.getElementById('photo-tools')?.remove();
   const galleryGeneration = ++galleryAuthGeneration;
   photoObserver?.disconnect();
   photoObserver = null;
